@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#132619">
+<link rel="icon" href="./ui/portrait-nick.png">
+<title>Wilderness Gnomes 3D</title>
+<meta name="description" content="Pick a wanderer and a companion. Survive the woods, take on six bosses and spend your loot in Newnan Market Square. Play in your browser.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Wilderness Gnomes 3D">
+<meta property="og:description" content="Four wanderers, four animal companions, six bosses. How long can you survive the woods? Play in your browser.">
+<meta property="og:url" content="https://sheldonite.github.io/Wilderness-Gnomes-3D/">
+<meta property="og:image" content="https://sheldonite.github.io/Wilderness-Gnomes-3D/preview.jpg">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="720">
+<meta property="og:image:alt" content="Nick and Mystery, a red-hatted wizard and his cat, on a sunlit woodland path.">
+<meta name="twitter:card" content="summary_large_image">
+</head>
+<body>
+<div id="shade"></div>
+<main id="home" hidden></main>
+<div id="hud" hidden></div>
+<div id="labels"></div>
+<div id="tools"></div>
+<div id="prompt" hidden></div>
+<div id="panel" hidden></div>
+<div id="toast" role="status"></div>
+<div id="hurt"></div>
+<div id="loading" style="position:fixed;inset:0;background:#11251d;color:#ffe4a8;display:grid;place-content:center;text-align:center;gap:1em;z-index:40">
+  <b style="font:700 1.5rem Cinzel,serif">Wilderness Gnomes 3D</b>
+  <progress id="progress" aria-label="Loading game" style="width:100%;accent-color:#eeb454"></progress>
+  Entering the woods…
+</div>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>

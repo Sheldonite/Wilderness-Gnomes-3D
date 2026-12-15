@@ -1,0 +1,37 @@
+# Wilderness Gnomes 3D
+
+**[Play Wilderness Gnomes 3D in your browser](https://sheldonite.github.io/Wilderness-Gnomes-3D/)**
+
+[![Nick and Mystery in the woods](public/preview.jpg)](https://sheldonite.github.io/Wilderness-Gnomes-3D/)
+
+Choose one of four wanderers and see how long you and your companion can survive. Use the share button on the title screen to invite a friend. Everyone plays their own single-player run. Progress stays in the current browser profile, separate from the original game.
+
+Pick a wanderer and enter the woods. Your starting arm attacks automatically. Collect blue crystals to gain levels, dodge red attack markers and pick up treasure before it gets left behind. The Squirrel Chief arrives after one minute. Survive each fight to start the next countdown.
+
+| Control | Action |
+| --- | --- |
+| WASD or arrow keys | Move |
+| Space | Dash |
+| Q and E or mouse drag | Rotate camera |
+| Scroll wheel | Zoom |
+| F | Trade near a stall or start a run at the arch |
+| 1–4 on the title screen | Choose Nick, Hailey, Sheldon or Ron |
+| 1–3 during upgrades | Choose a card |
+| R during upgrades | Reroll when available |
+| Esc | Pause, resume or close a shop |
+
+Your companion gains a rank with each level up to rank 10. Nick travels with Mystery, Hailey with Midnight, Sheldon with Frankie and Ron with Tobias.
+
+At zero health, you immediately regain control in Newnan Market Square at full health. Collected gold and rare rocks go into your permanent balance. Temporary skills, foes and attacks clear. Walk up to Ellis for new starting arms, June for permanent upgrades, Moss for cosmetics or Wren for charms. Head through the central arch with F or click **Enter the woods**.
+
+This adaptation uses a new 3D map, movement and collision model, and rebalanced combat. Boss attack patterns, abilities, and prices differ from the 2D edition. The King Rumbles fight leads straight into the Siltbeak countdown, followed by repeating encore fights. The settings screen has a lighter graphics mode for slower hardware.
+
+## Development
+
+Use Node.js 22.12 or newer. Run `npm ci`, then `npm run dev` for local development. Run `npm run build` to type-check, build the site in `dist/` and regenerate the offline file. Run `npm test` with Chrome installed for the gameplay, persistence, market and offline checks. The tests create their own temporary browser profile.
+
+The terrain maps, market textures, music, portraits, and selected mesh data are included. [Credits](CREDITS.md) lists their sources.
+
+For offline play, open **Play Wilderness Gnomes.html** after building. Keep it in the same location and browser profile to retain your local save. The offline copy and the website have separate saves.
+
+Pushes to `main` build the game and publish only the contents of `dist/` to GitHub Pages.
