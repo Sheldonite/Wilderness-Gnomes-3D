@@ -19,10 +19,100 @@ try{
   await wait()
   await snap('intro')
   const names=['wizard','hailey','sheldon','ron'],pets=['mystery','midnight','frankie','tobias']
+  // Sample the deformed skin, including paw contact and recovery. The two
+  // attacks differ even when the cats have no horizontal movement.
+  const cats=await p.evaluate(async()=>{
+    const {makeCreature}=await import('/src/creatures.ts')
+    return ['mystery','midnight'].map(id=>{
+      const model=makeCreature(id)
+      const body=model.root.children.find(o=>o.isSkinnedMesh)
+      const point=model.root.position.clone()
+      const pose=(t,speed,attack,sit=0)=>{
+        model.animate(t,speed,attack,sit)
+        model.root.updateMatrixWorld(true)
+        let floor=Infinity,reach=-Infinity
+        for(let i=0;i<body.geometry.attributes.position.count;i++){
+          body.getVertexPosition(i,point).applyMatrix4(body.matrixWorld)
+          floor=Math.min(floor,point.y)
+          reach=Math.max(reach,point.z)
+        }
+        if(!Number.isFinite(floor+reach)||floor<-.005)throw Error(id+' invalid pose at '+t)
+        return {floor,reach}
+      }
+      const seated=pose(0,0,0,1),rest=pose(.1,0,0)
+      const feet=body.skeleton.bones.filter((_,i)=>[13,27,41,55].includes(i))
+      const planted=feet.map(b=>b.position.clone())
+      let peak,land
+      for(let i=1;i<=28;i++){
+        const frame=pose(.1+i/80,0,1-i/28)
+        if(i===14)peak=frame
+        if(i===28)land=frame
+        if(id==='midnight'&&feet.some((b,j)=>j>0&&b.position.distanceTo(planted[j])>.001))
+          throw Error('Midnight shifted a planted paw during the swat')
+      }
+      for(let i=1;i<=60;i++)pose(.45+i/60,1,0)
+      model.dispose()
+      return [seated.floor<.005,rest.floor<.005,peak.floor>.1,peak.reach>rest.reach+.1,land.floor<.005]
+    })
+  })
+  assert.deepEqual(cats,[[true,true,true,true,true],[true,true,false,true,true]])
+  console.log('PASS  Mystery pounces, Midnight stays grounded to swat, both land and run')
   for(let i=0;i<4;i++){
     await click('hero:'+i)
     await p.waitForFunction(n=>wg.game.hero.root.name===n,names[i])
     assert.equal(await p.evaluate(()=>wg.game.pets[0].model.root.name),pets[i])
+    if(i<2){
+      const chase=await p.evaluate(testChain=>{
+        const g=wg.game
+        const setup=()=>{
+          g.reset('run')
+          g.foes.length=0
+          g.pets[0].cd=0
+          return g.pets[0]
+        }
+        const spawn=(x,z)=>Object.assign(g.spawn(false,0,3,'brown'),{x,z,hp:1000})
+        const step=(dt=1/80)=>{g.time+=dt;g.companions(dt);g.pose(dt)}
+        const ally=setup(),target=spawn(3,.24)
+        for(let j=0;j<60&&target.hp===1000;j++)step()
+        const x=ally.x,impact=ally.attack
+        const root=ally.model.root,body=root.children.find(o=>o.isSkinnedMesh)
+        root.updateMatrixWorld(true)
+        const point=root.position.clone(),joint=body.geometry.attributes.skinIndex
+        let paw=-Infinity
+        for(let v=0;v<joint.count;v++){
+          const j=joint.getX(v)
+          if((j>=13&&j<=16)||(j>=27&&j<=30)){
+            body.getVertexPosition(v,point).applyMatrix4(body.matrixWorld)
+            paw=Math.max(paw,point.x)
+          }
+        }
+        const connected=target.hp<1000&&paw>=target.x-target.radius
+        for(let j=0;j<4;j++)step()
+        const held=Math.abs(ally.x-x)<.001&&Math.sin(root.rotation.y)>.98
+        for(let j=0;j<28;j++)step()
+        const returned=ally.x<x-1
+        const hits=[]
+        if(testChain){
+          // A second target off to the side must not turn the first hit
+          // away or make Mystery land between adjacent contacts.
+          const cat=setup(),targets=[spawn(3,.24),spawn(3.39,3.18)]
+          for(let j=0;j<32&&hits.length<2;j++){
+            step(.025)
+            const e=targets[hits.length]
+            if(e.hp<1000){
+              const aim=Math.atan2(e.x-cat.x,e.z-cat.z)
+              hits.push(cat.attack>.4&&Math.cos(aim-cat.model.root.rotation.y)>.97)
+            }
+          }
+        }
+        g.reset('title')
+        return {impact,connected,held,returned,hits}
+      },i===0)
+      assert.ok(chase.impact>.45&&chase.impact<=.501&&chase.connected&&chase.held&&chase.returned,
+        pets[i]+' chase '+JSON.stringify(chase))
+      if(i===0)assert.deepEqual(chase.hits,[true,true])
+      console.log('PASS  '+pets[i]+' reaches the target on impact, holds facing and returns')
+    }
   }
   await click('start')
   await until(()=>wg.game.kills>0)

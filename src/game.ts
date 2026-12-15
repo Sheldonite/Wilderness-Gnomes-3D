@@ -2,6 +2,7 @@ import * as T from 'three'
 import {MAX_FRANKIES,MAX_WILD,CHARGE_SPEED,enemyStats,waveInterval} from './difficulty'
 import {makeWanderer,type HeroId} from './wanderers'
 import {makeCreature,type CreatureId} from './creatures'
+import {catPace} from './creatures/cats'
 import {heroes,bosses,profile,gear,skills,type Skill,level,save} from './data'
 import {foot,wet,makeForest} from './forest'
 import {makeMarket} from './market'
@@ -19,10 +20,14 @@ type Enemy=Point & {
 type Pickup=Point&{obj:T.Object3D;kind:'xp'|'coin'|'chest'|'relic'|'rock'|'life';n:number;pull:boolean}
 type Shot=Point&{obj:T.Object3D;hit:Set<Enemy>;target?:Enemy;age:number;damage:number;left:number;dx:number;dz:number}
 type Patch=Point&{obj:T.Object3D;falling?:T.Mesh;type:'spore'|'acorn'|'snare'|'danger';ttl:number;tick:number;r:number;power:number}
-type Ally=Point&{model:Actor;cd:number;target?:Enemy;attack:number;hits:Set<Enemy>;floor:T.Mesh}
+type Ally=Point&{model:Actor;cd:number;target?:Enemy;impactYaw?:number;attack:number;hits:Set<Enemy>;floor:T.Mesh}
 export type State='title'|'run'|'market'
 export type Panel='pause'|'options'|'shop'|'upgrade'|'gear'|''
 const dist=(a:Point,b:Point)=>hypot(a.x-b.x,a.z-b.z)
+const chaseSpeed=16, strikeTime=.35
+// Horizontal clearance between the chest and the target's near side when
+// each cat's paw reaches full extension, measured on the animated models.
+const pawReach=(midnight:boolean)=>midnight?.56:.50
 const turn=(obj:T.Object3D,to:number,dt:number)=>{let d=to-obj.rotation.y;obj.rotation.y+=atan2(sin(d),cos(d))*min(1,dt*15)}
 const stats={
  brown:[38,2.12,13,.37,8],grey:[58,2.49,15,.39,10],scout:[32,3.46,10,.36,10],hedgehog:[88,1.92,17,.42,16],
@@ -88,6 +93,7 @@ export class Game{
     this.state=state;this.show()
     this.forest.root.visible=state!=='market'
     this.market.root.visible=state==='market'
+    for(const {model} of this.pets)if('dispose' in model)model.dispose()
     this.actors.clear();this.props.clear();this.effects.clear()
     this.foes=[];this.drops=[];this.shots=[];this.patches=[];this.pets=[];this.orbits=[]
     this.elapsed=this.yaw=this.speed=this.dash=this.dashCD=this.attack=this.inv=this.hurt=this.messageTime=0
@@ -230,16 +236,35 @@ export class Game{
         const tx=dive?a.target!.x:p.x+(bird||fish?cos(phase)*1.54:.93*cos(turnAngle)-.62*sin(turnAngle))
         const tz=dive?a.target!.z:p.z+(bird||fish?sin(phase*(bird?1:2))*1.09:-.93*sin(turnAngle)-.62*cos(turnAngle))
         const xd=tx-a.x,zd=tz-a.z,d=hypot(xd,zd)||.0001
-        const step=min(d,(dive?16:min(d*7,10))*dt)
+        // On the final steps, time arrival to the outstretched paw. Keep a
+        // short approach smooth even if an enemy is already within reach.
+        const heading=d>.09?atan2(xd,zd):turnAngle
+        let step=min(d,(dive?chaseSpeed:min(d*7,10))*dt)
+        if(dive&&!bird&&!fish){
+          const gap=max(0,d-a.target!.radius-pawReach(type==='midnight'))
+          const remaining=(a.attack-.5)*strikeTime
+          step=min(step,remaining>dt?gap*dt/remaining:gap)
+        }
+        if(a.impactYaw!==undefined){
+          // Keep the landing pointed at the contact. Ease into the return
+          // turn, then push off once the feet face the direction of travel.
+          const landing=type==='mystery'?.105:.22
+          const yaw=a.model.root.rotation.y
+          const release=dive?0:1-T.MathUtils.smoothstep(a.attack,0,landing)
+          const aim=a.attack>landing?a.impactYaw:heading
+          const delta=atan2(sin(aim-yaw),cos(aim-yaw))
+          a.model.root.rotation.y+=T.MathUtils.clamp(delta,-14*dt,14*dt)
+          step*=release*T.MathUtils.smoothstep(cos(heading-yaw),-.12,.93)
+          if(a.attack<=0&&abs(delta)<.12)a.impactYaw=undefined
+        }else turn(a.model.root,heading,dt)
         a.x+=step*xd/d;a.z+=step*zd/d
-        speed=dt?min(1,step/dt*.26):0
-        turn(a.model.root,d>.09?atan2(xd,zd):turnAngle,dt)
-      }else a.model.root.rotation.y=fish?-1.16:type==='midnight'?.25:-.55
+        // A cat's unit-speed gait matches the wanderer's normal running pace.
+        speed=dt?(bird||fish?min(1,step/dt*.26):step/dt/catPace):0
+      }else a.model.root.rotation.y=fish?-1.16:bird?-.55:type==='midnight'?-.09:-.21
       const h=floor(a.x,a.z)
       a.floor.position.set(a.x,h+(title?.011:.036),a.z)
       a.model.root.position.set(a.x,h+(bird||fish?(dive?.61:title?(fish?.79:.96):bird?1.95:1.11)+.13*sin(phase*1.6):.02),a.z)
-      if(type==='mystery'&&dive)a.model.root.position.y+=min(.53,.42*dist(a,a.target!))
-      a.model.animate(this.time+i,speed,a.attack)
+      a.model.animate(this.time+i,speed,a.attack,title?1:0)
     }
     for(const e of this.foes){
       const y=foot(e.x,e.z)
@@ -612,16 +637,42 @@ export class Game{
     const kind=heroes[profile.hero].pet,rank=this.rank
     const bird=kind==='frankie',cat=kind==='midnight',fish=kind==='tobias'
     for(const ally of this.pets){
-      ally.cd-=dt;ally.attack=max(0,ally.attack-dt/.35)
+      ally.cd-=dt;ally.attack=max(0,ally.attack-dt/strikeTime)
       if(ally.target&&(ally.target.hp<=0||dist(ally.target,this.p)>10))ally.target=undefined
       if(!ally.target&&ally.cd<=0){
         ally.hits.clear()
+        ally.impactYaw=undefined
         ally.target=this.nearest(this.p,cat?3.9:bird?7.3:5.84)
       }
       const t=ally.target
-      if(!t||dist(ally,t)>(cat?1.22:.69)+t.radius)continue
+      if(!t)continue
+      const gap=dist(ally,t)-t.radius
+      if(!bird&&!fish){
+        // The next target is assigned on the hit tick. Start tracking it
+        // only after that pose has been shown, keeping the paws extended
+        // through the chain instead of restarting or landing mid-flight.
+        if(ally.hits.size){
+          ally.impactYaw=undefined
+          ally.attack=max(.42,ally.attack)
+        }
+        const remaining=gap-pawReach(cat)
+        if(ally.attack===0&&remaining<=chaseSpeed*strikeTime*.5)ally.attack=1
+        // A moving target can leave reach mid-arc. Keep tracking it until
+        // contact. Successive targets can share Mystery's airborne arc.
+        if(remaining>.04){
+          if(ally.attack>0&&!ally.hits.size)ally.attack=max(.5,ally.attack)
+          continue
+        }
+        if(ally.attack>.50001)continue
+        const aim=atan2(t.x-ally.x,t.z-ally.z)
+        if(ally.hits.size&&gap+t.radius>.09&&cos(aim-ally.model.root.rotation.y)<.975)continue
+        ally.impactYaw=aim
+      }else{
+        if(gap>.69)continue
+        ally.attack=1
+      }
       const power=(bird?21:cat?31:fish?36:24)*(1+.15*rank)*(1+.15*level('pet'))
-      ally.attack=1;ally.hits.add(t)
+      ally.hits.add(t)
       if(cat||rank>=5&&(bird||fish))this.area(t,cat?1.55+.073*rank:1.25,power,cat?0xce93ff:0x85fbff)
       else this.hit(t,power,bird?0xffc16c:0x73edff)
       const maxChain=kind==='mystery'?(rank>=5?5:2):fish&&rank===10?3:1
