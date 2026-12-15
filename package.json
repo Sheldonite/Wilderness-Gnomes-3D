@@ -7,7 +7,8 @@
     "dev": "vite --host 127.0.0.1",
     "build": "tsc --noEmit && vite build && node scripts/package.mjs",
     "preview": "vite preview --host 127.0.0.1",
-    "test": "node tests/forest.mjs && node tests/play.mjs"
+    "phone": "node scripts/phone.mjs",
+    "test": "node tests/forest.mjs && node tests/play.mjs && node tests/mobile.mjs"
   },
   "dependencies": {
     "three": "^0.180.0"
@@ -19,6 +20,7 @@
     "@types/three": "^0.180.0",
     "meshoptimizer": "~0.22.0",
     "playwright-core": "^1.66.0",
+    "qrcode-terminal": "^0.12.0",
     "typescript": "^5.9.3",
     "vite": "^7.3.8"
   }

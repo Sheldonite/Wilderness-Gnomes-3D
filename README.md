@@ -14,6 +14,25 @@ Scouts charge along red lanes. Step sideways when the arrows appear. Acorn barra
 
 Only **elite creatures** drop treasure chests. Look for a gold ring and an Elite health bar. The first elite appears 45–55 seconds into a run. Later appearances are 90–150 seconds apart and wait for any active boss or elite to clear. Each defeated elite drops one chest with 3 gold and an ability rank when available. Boss relics appear as purple gems in gold rings.
 
+## Play on an iPhone
+
+Open [Wilderness Gnomes 3D](https://sheldonite.github.io/Wilderness-Gnomes-3D/) in Safari to play directly on your phone.
+
+To try the local build, connect the iPhone to the same network as this PC. Double-click **Play on iPhone.cmd** on Windows, then scan the QR code with the iPhone camera and open the link in Safari. Keep the window open while playing. Anyone on that network can use the link until you close the window. The local address and the public site have separate saves.
+
+Portrait and landscape both work. Landscape gives you a wider view of approaching enemies. New touch profiles start on **Light** graphics. Change graphics in Settings or Pause.
+
+| Touch control | Action |
+| --- | --- |
+| Drag anywhere on the left half | Move. Lift your thumb to stop. |
+| Tap Dash | Dash while moving or in the direction you face. |
+| Swipe sideways on the right half | Turn the camera. |
+| Swipe up or down on the right half | Zoom in or out. |
+| Tap Trade near a stall | Open the shop. |
+| Tap the pause icon | Pause, change settings or bank loot. |
+
+## Keyboard and mouse
+
 | Control | Action |
 | --- | --- |
 | WASD or arrow keys | Move |
@@ -34,7 +53,9 @@ This adaptation uses a new 3D map, movement and collision model, and rebalanced 
 
 ## Development
 
-Use Node.js 22.12 or newer. Run `npm ci`, then `npm run dev` for local development. Run `npm run build` to type-check, build the site in `dist/` and regenerate the offline file. Run `npm test` with Chrome installed for the gameplay, persistence, market and offline checks. The tests create their own temporary browser profile. Run `node tests/balance.mjs 3` to compare three seeded runs per wanderer with different movement strategies and gear.
+Use Node.js 22.12 or newer. Run `npm ci`, then `npm run dev` for local development. Run `npm run build` to type-check, build the site in `dist/` and regenerate the offline file. Run `npm run phone` to share the built site on your local network. It creates a build if one is missing. Rebuild after source changes.
+
+Run `npm test` with Chrome installed for the gameplay, persistence, market, offline and iPhone touch checks. The tests create their own temporary browser profile. Run `node tests/balance.mjs 3` to compare three seeded runs per wanderer with different movement strategies and gear.
 
 The terrain maps, market textures, music, portraits, and selected mesh data are included. [Credits](CREDITS.md) lists their sources.
 

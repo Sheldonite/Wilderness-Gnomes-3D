@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {profile,heroes,ids,portrait,fmt,skills,gear,merchant,goods,level,cost,save,type Gear,type Skill} from './data'
+import {profile,heroes,ids,portrait,fmt,skills,gear,merchant,goods,level,cost,save,touch,type Gear,type Skill} from './data'
 import {Game} from './game'
 import {icon,woods} from './icons'
 import {tone,track,glow,unlockAudio} from './effects'
@@ -11,14 +11,28 @@ function mug(id:typeof profile.hero){
   return `<span class="face ${id}" style="--tone:${heroes[id].accent}"><img src="${portrait(id)}" alt="" draggable="false"></span>`
 }
 const close=button('close',icon('close'),'round close','Close')
-const controls=`<div class="controls"><span>Move</span><b>W A S D</b><span>Dash</span><b>Space</b><span>Rotate camera</span><b>Q / E or drag</b><span>Zoom</span><b>Scroll wheel</b><span>Trade or enter the woods</span><b>F</b><span>Pause</span><b>Esc</b></div>`
+const controls=touch
+  ? `<div class="controls"><span>Move</span><b>Drag on the left</b><span>Dash</span><b>Tap Dash</b><span>Rotate camera</span><b>Swipe ↔ on the right</b><span>Zoom</span><b>Swipe ↕ on the right</b><span>Trade</span><b>Tap Trade near a stall</b></div>`
+  : `<div class="controls"><span>Move</span><b>W A S D</b><span>Dash</span><b>Space</b><span>Rotate camera</span><b>Q / E or drag</b><span>Zoom</span><b>Scroll wheel</b><span>Trade or enter the woods</span><b>F</b><span>Pause</span><b>Esc</b></div>`
+const dash=`<div id="dash">${button('dash',icon('wind')+'<span id="dashText">Dash</span> <kbd>Space</kbd>','secondary small','Dash')}</div>`
 export class UI{
   home=$('home');hud=$('hud');panel=$('panel');tools=$('tools');labels=$('labels');prompt=$('prompt')
   revision=-1;lastPrompt='';tagNodes:HTMLDivElement[]=[]
   constructor(readonly g:Game,readonly quality:(high:boolean)=>void){
+    // Secondary touches don't always produce a click. Act on contact while
+    // steering, and always dash immediately instead of waiting for release.
+    document.addEventListener('pointerdown',e=>{
+      if(!g.walking||e.button!==0)return
+      const act=(e.target as Element).closest<HTMLButtonElement>('[data-action]')?.dataset.action
+      if((touch&&act==='dash')||(!e.isPrimary&&(act==='settings'||act==='use'))){
+        e.preventDefault()
+        this.action(act)
+      }
+    })
     document.addEventListener('click',e=>{
       const btn=(e.target as Element).closest<HTMLButtonElement>('[data-action]')
       if(!btn)return
+      if(touch&&btn.dataset.action==='dash'&&e.detail)return
       btn.blur()
       this.action(btn.dataset.action!)
     })
@@ -158,7 +172,8 @@ export class UI{
     const h=heroes[profile.hero]
     if(market){
       this.hud.innerHTML=`<div class="place"><h2>Newnan Market Square</h2>${badge(profile.gold,profile.rocks)}</div>
-        <div class="town-actions">${button('home',mug(profile.hero)+h.name,'secondary small','Change wanderer')}${button('start','Enter the woods '+icon('enter'),'primary small')}</div>`
+        <div class="town-actions">${button('home',mug(profile.hero)+h.name,'secondary small','Change wanderer')}${button('start','Enter the woods '+icon('enter'),'primary small')}</div>${touch?dash:''}`
+      if(touch)this.hud.querySelector('.town-actions')!.append(this.prompt)
       for(const [name,label] of [...g.market.stalls.map(s=>merchant[s.id]),['','Woods']]){
         const tag=document.createElement('div')
         tag.className='marker';tag.innerHTML=label+'<small>'+name+'</small>'
@@ -175,7 +190,7 @@ export class UI{
       <div id="direction" hidden>${icon('enter')}</div>
       <div id="elite" hidden>Elite<div class="bar"><i id="eliteHP"></i></div></div>
       <div class="treasury">${icon('coin')}<b id="gold"></b>${icon('gem')}<b id="rocks"></b> ${icon('sword')}<b id="kills"></b></div>
-      <div id="dash">${button('dash',icon('wind')+'<span id="dashText">Dash</span> <kbd>Space</kbd>','secondary small')}</div>
+      ${dash}
       <div id="load">${icon(profile.weapon==='sword'?'sword':'spark')}${gear[profile.weapon][0]}</div>`
   }
   update(camera:T.Camera){
@@ -185,8 +200,13 @@ export class UI{
     const toast=$('toast')
     if(g.messageTime>0&&toast.textContent!==g.message)toast.textContent=g.message
     toast.hidden=!!g.panel||!g.messageTime
-    this.prompt.hidden=g.state!=='market'||!!g.panel
+    this.prompt.hidden=g.state!=='market'||!!g.panel||(touch&&g.atGate)
     if(g.state==='title')return
+    const label=(id:string,text:string|number)=>{const el=$(id);if(el.textContent!==String(text))el.textContent=String(text)}
+    if(touch||g.state==='run'){
+      label('dashText',g.dashCD>0?g.dashCD.toFixed(1)+'s':'Dash')
+      $('dash').classList.toggle('cooldown',g.dashCD>0)
+    }
     if(g.state==='market'){
       const msg=g.atGate?'Enter the woods':g.activeShop?'Trade with '+merchant[g.activeShop.id][0]:''
       const action=msg?button('use','<kbd>F</kbd> '+msg,'secondary small'):'<div class="hint">Walk up to a stall to trade</div>'
@@ -200,7 +220,6 @@ export class UI{
       })
       return
     }
-    const label=(id:string,text:string|number)=>{const el=$(id);if(el.textContent!==String(text))el.textContent=String(text)}
     const projection=new T.Vector3()
     const elite=g.foes.find(e=>e.elite&&e.hp>0)
     const eliteTag=$('elite')
@@ -250,6 +269,5 @@ export class UI{
         arrow.style.transform='translate(-50%,-50%) translate('+r*x+'px,'+r*y+'px) rotate('+Math.atan2(y,x)+'rad)'
       }
     }
-    label('dashText',g.dashCD>0?g.dashCD.toFixed(1)+'s':'Dash')
   }
 }

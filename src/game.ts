@@ -3,7 +3,7 @@ import {MAX_FRANKIES,MAX_WILD,CHARGE_SPEED,enemyStats,waveInterval} from './diff
 import {makeWanderer,type HeroId} from './wanderers'
 import {makeCreature,type CreatureId} from './creatures'
 import {catPace} from './creatures/cats'
-import {heroes,bosses,profile,gear,skills,type Skill,level,save} from './data'
+import {heroes,bosses,profile,gear,skills,type Skill,level,save,touch} from './data'
 import {foot,wet,makeForest} from './forest'
 import {makeMarket} from './market'
 import {part,glow,chest,relicGem,chargeLane,shadow,Effects,tone,track,tinyFriend} from './effects'
@@ -122,7 +122,7 @@ export class Game{
     if(state==='run'){
       this.spawnIn=.9
       for(let i=0;i<5;i++)this.spawn(false,i*TAU/5+.36,6.5+i*1.6)
-      this.notice('WASD to move  ·  Space to dash  ·  Attacks are automatic',5.5)
+      this.notice(touch?'Drag on the left to move  ·  Attacks are automatic':'WASD to move  ·  Space to dash  ·  Attacks are automatic',5.5)
     }
     track(state==='title'?'':'woods')
     this.pose(0)

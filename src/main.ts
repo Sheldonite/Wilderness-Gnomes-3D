@@ -4,17 +4,19 @@ import '@fontsource/alegreya/latin-500.css'
 import '@fontsource/alegreya-sans/latin-500.css'
 import '@fontsource/alegreya-sans/latin-700.css'
 import './style.css'
-import * as T from 'three'
+import './touch.css'
+import {DefaultLoadingManager} from 'three'
 import {profile,ids,asset} from './data'
 import {Game} from './game'
 import {makeStage} from './stage'
 import {UI} from './ui'
 import {unlockAudio} from './effects'
+import {bindPointers} from './pointers'
 
 function boot(){
-  T.DefaultLoadingManager.setURLModifier(asset)
+  DefaultLoadingManager.setURLModifier(asset)
   const progress=document.querySelector<HTMLProgressElement>('#progress')!
-  T.DefaultLoadingManager.onProgress=(_url,loaded,total)=>{
+  DefaultLoadingManager.onProgress=(_url,loaded,total)=>{
     progress.max=total
     progress.value=loaded
   }
@@ -54,33 +56,22 @@ function boot(){
   }
   window.addEventListener('keydown',keydown)
   window.addEventListener('keyup',e=>game.keys.delete(e.code))
-  window.addEventListener('blur',()=>{
+  const release=bindPointers(canvas,game)
+  function interrupt(){
+    release()
     game.keys.clear()
     if(game.state==='run'&&!game.panel)game.show('pause')
-  })
-  let drag=-1,x=0,z=0,steer=false
-  canvas.addEventListener('pointerdown',e=>{
-    if(!game.walking)return
-    drag=e.pointerId;x=e.clientX;z=e.clientY
-    steer=e.pointerType==='touch'&&x<innerWidth*.56
-    canvas.setPointerCapture(drag)
-  })
-  canvas.addEventListener('pointermove',e=>{
-    if(e.pointerId!==drag||!game.walking)return
-    if(steer){
-      game.stick.x=e.clientX-x;game.stick.z=e.clientY-z
-      if(Math.hypot(game.stick.x,game.stick.z)<9)game.stick.x=game.stick.z=0
-    }else{
-      game.yaw-=(e.clientX-x)*.006
-      x=e.clientX
-    }
-  })
-  canvas.addEventListener('lostpointercapture',()=>{drag=-1;game.stick.x=game.stick.z=0})
-  canvas.addEventListener('contextmenu',e=>e.preventDefault())
-  canvas.addEventListener('wheel',e=>{
-    if(game.walking)game.zoom=T.MathUtils.clamp(game.zoom+e.deltaY*.0007,.58,1.39)
-  })
+  }
+  window.addEventListener('blur',interrupt)
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)interrupt()})
+  canvas.addEventListener('webglcontextlost',interrupt)
+  let redraw=false,state=game.state
+  window.addEventListener('resize',()=>{release();redraw=true})
+  canvas.addEventListener('webglcontextrestored',()=>{redraw=true})
   function draw(){
+    redraw=false
+    if(game.panel||state!==game.state)release()
+    state=game.state
     stage.render(game.time,game.p,game.state,game.yaw,game.zoom)
     if(game.state==='market')game.market.update(game.time,stage.camera,game.p)
     else game.forest.update(game.time,stage.camera,game.p,game.state==='title',profile.high)
@@ -94,15 +85,15 @@ function boot(){
     if(!game.panel){
       do{game.tick(Math.max(0,Math.min(dt,.025)));dt-=.025}while(dt>0&&!game.panel)
       draw()
-    }else if(ui.revision!==game.changes)draw()
+    }else if(redraw||ui.revision!==game.changes)draw()
     requestAnimationFrame(loop)
   }
-  T.DefaultLoadingManager.onLoad=()=>{
+  DefaultLoadingManager.onLoad=()=>{
     draw()
     document.getElementById('loading')?.remove()
     then=performance.now()
     requestAnimationFrame(loop)
-    T.DefaultLoadingManager.onLoad=()=>{}
+    DefaultLoadingManager.onLoad=()=>{}
   }
 }
 try{boot()}catch(e){

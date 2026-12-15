@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
+import { touch } from './data'
 import { flora } from './flora'
 import { bridgeX, ground, makeWorld, path, randomAt, river, riverZ, size } from './world'
 export { bridgeX, foot, ground, river, wet } from './world'
@@ -14,7 +15,7 @@ function texture(id:string, channel='Diffuse', flip=true){
     m.flipY=flip
     if(channel==='Diffuse'||channel.endsWith('diff'))m.colorSpace=T.SRGBColorSpace
     m.wrapS=m.wrapT=T.RepeatWrapping
-    m.anisotropy=4
+    m.anisotropy=touch?2:4
     maps.set(path,m)
   }
   return maps.get(path)!
@@ -73,8 +74,9 @@ function terrainMaterial(){
   const soil=texture('forest_floor'), normal=texture('forest_floor','nor_gl')
   soil.repeat.set(42,42);normal.repeat.set(42,42)
   const mat=new T.MeshStandardMaterial({map:soil,normalMap:normal,normalScale:new T.Vector2(.75,.75),roughness:.95,vertexColors:true})
-  const meadow=texture('leafy_grass'),meadowN=texture('leafy_grass','nor_gl')
-  const loam=texture('forest_ground_04'),loamN=texture('forest_ground_04','nor_gl')
+  // On mobile, share the soil's surface relief across all ground cover.
+  const meadow=texture('leafy_grass'),meadowN=touch?null:texture('leafy_grass','nor_gl')
+  const loam=texture('forest_ground_04'),loamN=touch?null:texture('forest_ground_04','nor_gl')
   mat.onBeforeCompile=s=>{
     Object.assign(s.uniforms,{meadow:{value:meadow},meadowN:{value:meadowN},loam:{value:loam},loamN:{value:loamN}})
     s.vertexShader='attribute float grass; varying float g;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n g=grass;')
@@ -90,7 +92,8 @@ function terrainMaterial(){
        float f=clamp(g*1.55+texture2D(loam,vMapUv*.63).r*.84-.57,0.,1.);
        float a=.36+.23*cos(t.x*1.33)*sin(t.y*2.);
        diffuseColor*=mix(texture2D(map,vMapUv)*vec4(1.13,1.04,.94,1.), mix(texture2D(meadow,t)*vec4(.78,1.25,.44,1.),texture2D(loam,vMapUv*.72),a)*vec4(.65,1.,.6,1.),f);
-      `).replace('#include <normal_fragment_maps>',T.ShaderChunk.normal_fragment_maps.replace(
+      `)
+    if(!touch)s.fragmentShader=s.fragmentShader.replace('#include <normal_fragment_maps>',T.ShaderChunk.normal_fragment_maps.replace(
         'texture2D( normalMap, vNormalMapUv )','mix(texture2D(normalMap,vNormalMapUv),mix(texture2D(meadowN,t),texture2D(loamN,vMapUv*.72),a),f)'))
   }
   return mat
@@ -104,7 +107,7 @@ function naturalModel(id:string){
   geo.setIndex(new T.BufferAttribute(new Uint16Array(idx),1))
   const stone=id.startsWith('rock')
   const mat=new T.MeshStandardMaterial({map:texture(id,'Diffuse',false),roughness:.93,
-    normalMap:stone?texture(id,'nor_gl',false):null,
+    normalMap:stone&&!touch?texture(id,'nor_gl',false):null,
     side:stone?T.FrontSide:T.DoubleSide,alphaTest:stone?0:.44,alphaMap:stone?null:texture(id,'Alpha',false)})
   if(!stone)mat.color.setRGB(1.32,1.45,.98)
   mat.onBeforeCompile=s=>{s.fragmentShader=horizon(s.fragmentShader)}
@@ -159,7 +162,7 @@ export function makeForest(){
   function rand(){seed=(Math.imul(1664525,seed)+1013904223)>>>0;return seed/4294967296}
   const range=(a:number,b:number)=>a+(b-a)*rand()
   const cursor=new T.Object3D()
-  const bark=new T.MeshStandardMaterial({map:texture('bark_brown_02'),normalMap:texture('bark_brown_02','nor_gl'),vertexColors:true,roughness:.96})
+  const bark=new T.MeshStandardMaterial({map:texture('bark_brown_02'),normalMap:touch?null:texture('bark_brown_02','nor_gl'),vertexColors:true,roughness:.96})
   const leaf=new T.MeshStandardMaterial({map:texture('tree_small_02','leaves_diff'),
     alphaMap:texture('tree_small_02','leaves_alpha'),alphaTest:.42,vertexColors:true,
     side:T.DoubleSide, roughness:.86,emissive:0x182006})
@@ -305,28 +308,28 @@ export function makeForest(){
   const tint=new T.Color()
   function makeDetail(){
     const root=new T.Group()
-    const batches=new Map<Model,T.InstancedMesh>()
+    const batches=new Map<Model,{mesh:T.InstancedMesh;count:number}>()
     for(const [model,capacity] of specs){
       const mesh=new T.InstancedMesh(model.geo,model.mat,capacity)
       mesh.receiveShadow=true;mesh.castShadow=model===rock||model===fern||model===mushroom
       mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
       mesh.boundingSphere=new T.Sphere(new V(),11)
-      root.add(mesh);batches.set(model,mesh)
+      root.add(mesh);batches.set(model,{mesh,count:0})
     }
-    return {root,batches,blades:0}
+    return {root,batches,landRocks:0}
   }
   const detail=stream(root,30,makeDetail,(tile,cx,cz)=>{
     const {root,batches}=tile
     const {x:x0,z:z0}=root.position
     const rand=randomAt(cx,cz,3),range=(a:number,b:number)=>a+(b-a)*rand()
-    for(const mesh of batches.values())mesh.count=0
+    for(const batch of batches.values())batch.count=0
     function place(model:Model,x:number,z:number,s:number,y=ground(x,z)-.025,color=0xffffff){
-      const mesh=batches.get(model)!
+      const batch=batches.get(model)!
       cursor.position.set(x-x0,y,z-z0);cursor.rotation.set(0,TAU*rand(),0)
       cursor.scale.setScalar(s);cursor.updateMatrix()
-      mesh.setMatrixAt(mesh.count,cursor.matrix)
-      if(model===grass)mesh.setColorAt(mesh.count,tint.setHex(color))
-      mesh.count++
+      batch.mesh.setMatrixAt(batch.count,cursor.matrix)
+      if(model===grass)batch.mesh.setColorAt(batch.count,tint.setHex(color))
+      batch.count++
     }
     for(let n=1;n<=850;n++){
       const x=x0+size*(rand()-.5),z=z0+size*(rand()-.5)
@@ -356,12 +359,13 @@ export function makeForest(){
       }
       place(fern,1.49,.18,1.15)
     }
+    tile.landRocks=batches.get(rock)!.count
     if(abs(z0-riverZ(z0))<size/2)for(let n=0;n<32;n++){
       const x=x0+size*(rand()-.5),z=river(x,z0)+(rand()<.5?-1:1)*range(1.22,2.3)
       if(abs(x-bridgeX(x))>1.62)place(rock,x,z,range(.09,.59))
     }
-    tile.blades=batches.get(grass)!.count
-    for(const mesh of batches.values()){
+    for(const {mesh,count} of batches.values()){
+      mesh.count=count
       mesh.instanceMatrix.needsUpdate=true
       if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true
     }
@@ -463,15 +467,20 @@ export function makeForest(){
     const dd=line.x**2+line.z**2
     land.move(p);detail.move(p)
     frustum.setFromProjectionMatrix(view.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
-    for(const {root,batches,blades} of detail.active.values()){
+    for(const {root,batches,landRocks} of detail.active.values()){
       const d2=(root.position.x-p.x)**2+(root.position.z-p.z)**2
       root.visible=d2<30**2&&inView(root.position,2.5,3)
       if(root.visible)for(const [model,,far] of specs){
-        const mesh=batches.get(model)!
-        if(model===grass){
+        const {mesh,count}=batches.get(model)!
+        // Thin decorative plants and river pebbles only. Obstacles and the
+        // hand-planted foreground of the title portrait stay intact.
+        if(touch&&!high&&!(title&&d2===0)){
+          mesh.count=model===rock?landRocks+Math.ceil((count-landRocks)*.2)
+            :Math.ceil(count*.35*(1-smooth(d2,7**2,16**2)))
+        }else if(model===grass){
           const density=title?1:high?1-.8*smooth(d2,100,26**2):.5*(1-smooth(d2,64,21**2))
-          mesh.count=Math.floor(blades*density)
-        }
+          mesh.count=Math.floor(count*density)
+        }else mesh.count=count
         mesh.visible=mesh.count>0&&d2<far**2
       }
     }

@@ -1,0 +1,140 @@
+/* Use the whole screen for the world, and keep controls inside the safe area. */
+#stick{display:none}
+@media (pointer:coarse){
+  :root{
+    --top:calc(env(safe-area-inset-top,0px) + 8px);
+    --bottom:calc(env(safe-area-inset-bottom,0px) + 12px);
+    --left:calc(env(safe-area-inset-left,0px) + 12px);
+    --right:calc(env(safe-area-inset-right,0px) + 12px);
+    --thumb:calc(var(--bottom) + clamp(68px,11dvh,104px));
+    -webkit-text-size-adjust:100%;-webkit-user-select:none;-webkit-touch-callout:none;
+    -webkit-tap-highlight-color:transparent;overscroll-behavior:none
+  }
+  #tools{top:var(--top);right:var(--right);gap:6px}
+  .round,.sheet .close{width:44px;height:44px;font-size:17px}
+  .primary,.secondary,.plain,.row,.town-actions .small,.camp .loadout{min-height:44px}
+  kbd,#load{display:none}
+
+  /* Keep the joystick out of the hit test. The whole left half is a pad. */
+  body:is([data-state=market],[data-state=run]) #stick{
+    position:fixed;pointer-events:none;left:calc(var(--left) + 68px);bottom:var(--thumb);
+    transform:translate(-50%,50%);display:grid;place-items:center;
+    width:104px;height:104px;border:1px solid #ffe4a0ca;border-radius:50%;
+    background:radial-gradient(#0c271e45 37%,#0d211ab3);
+    box-shadow:inset 0 0 0 4px #13241d5c,0 2px 10px #10150750
+  }
+  body #stick.held{bottom:auto;transform:translate(-50%,-50%)}
+  #stick:before,#stick:after{
+    content:"";position:absolute;width:10px;height:92px;
+    background:linear-gradient(#ffe7ac,transparent 22% 78%,#ffe7ac);
+    clip-path:polygon(50% 0,100% 7%,0 7%,0 93%,100% 93%,50% 100%,0 93%,0 7%)
+  }
+  #stick:after{transform:rotate(90deg)}
+  #stick i{
+    width:44px;height:44px;border-radius:50%;border:1px solid #ffdf98;
+    background:radial-gradient(circle at 45% 33%,#496341e8,#102119eb 82%);
+    box-shadow:inset 0 0 0 3px #0e1c16b0,0 3px 8px #0005;z-index:1
+  }
+  #stick.held i{background:radial-gradient(circle at 45% 33%,#ffe7ae,#af743b)}
+  #dash{bottom:var(--thumb);right:calc(var(--right) + 56px);transform:translate(50%,50%)}
+  #dash button{
+    touch-action:none;flex-direction:column;gap:1px;width:80px;height:80px;padding:0;
+    border:2px solid #f8d588;border-radius:50%;font-size:14px;
+    background:radial-gradient(circle at 48% 21%,#3b5946,#10211cec 78%);
+    box-shadow:inset 0 0 0 3px #0b1e17,inset 0 0 0 4px #b79560,0 4px 12px #1117
+  }
+  #dash .icon{width:30px;height:30px}
+  #dash.cooldown button{border-color:#ac9878}
+  #dash.cooldown .icon{opacity:.5}
+  #dashText{font-variant-numeric:tabular-nums}
+
+  .stats,.place{top:var(--top);left:var(--left);bottom:auto;font-size:14px;padding:6px 10px}
+  .stats .face{display:none}
+  .stats section{width:143px}
+  .stats .petinfo{margin-top:3px;font-size:12px}
+  #lvl,.clock span{font-size:13px}
+  .clock{
+    top:var(--top);left:50%;transform:translateX(-50%);min-width:140px;
+    max-width:30vw;font-size:13px;padding:4px 10px 6px
+  }
+  .treasury{top:calc(var(--top) + 49px);right:var(--right);min-height:29px;font-size:14px;padding:0 9px}
+  .marker{font-size:12px;padding:3px 7px}
+  .town-actions,#toast{left:50%;right:auto;transform:translateX(-50%);bottom:var(--bottom)}
+  .town-actions{white-space:nowrap}
+  .town-actions .small,#prompt .small{font-size:13px;padding:6px 12px}
+  #prompt{position:static;transform:none;min-width:164px;text-align:center}
+  #prompt .small{background:#142d22;border-color:#ffe39c}
+  .hint{display:block;padding:6px 12px;font-size:14px}
+  #toast{font-size:15px;padding:8px 14px;white-space:normal;width:max-content;max-width:52vw}
+
+  #panel{
+    padding:var(--top) var(--right) var(--bottom) var(--left);
+    grid-template: minmax(0,1fr) / minmax(0,1fr)
+  }
+  .sheet{max-height:100%;max-width:100%;padding:16px;overscroll-behavior:contain}
+  .sheet .close{top:7px;right:7px}
+  .sheet h2{font-size:21px}
+  .sheet p{margin-bottom:6px}
+  .sheet .plain{padding:8px 5px 0}
+  .controls{grid-template-columns:auto 1fr;font-size:16px}
+  .row{font-size:15px}
+  .card{font-size:15px}
+  .card span{max-width:none}
+  .camp .woods,.camp .divider{display:none}
+  .camp h1{margin:0}
+  .camp .portraits{gap:12px;margin:10px 0 6px}
+  .camp .portraits button{font-size:14px;gap:4px}
+  .camp .perk,.camp .loadout{font-size:16px}
+  .camp .loadout{margin:0}
+  .camp .begin,.camp .square{width:min(100%,310px);padding:8px 14px}
+  .camp .begin{font-size:16px}
+  .camp .square{font-size:14px;margin-top:10px}
+}
+@media (pointer:coarse) and (max-aspect-ratio:1.05){
+  body[data-state=title] #tools{flex-direction:column}
+  body[data-state=title] #shade{background:linear-gradient(0deg,#091b15 3%,#10251df5 35%,#142917b8 48%,transparent 63%)}
+  .camp{left:var(--left);right:var(--right);width:auto;bottom:var(--bottom);font-size:clamp(9px,1.4dvh,13px)}
+  .camp h1{margin-bottom:1.2em}
+  .camp .eyebrow{font-size:13px}
+  .camp .face{width:min(18vw,9.6dvh);height:min(18vw,9.6dvh)}
+  .camp .begin,.camp .square{min-height:clamp(44px,6.7dvh,56px)}
+  .clock{top:calc(var(--top) + 80px);max-width:70vw}
+  .place{font-size:12px}
+  #toast{bottom:calc(var(--bottom) + 149px);max-width:88vw}
+  body[data-state=market]{--thumb:calc(var(--bottom) + 148px)}
+  .cards{flex-direction:column}
+  .card .icon{display:none}
+}
+@media (pointer:coarse) and (max-width:739px){
+  #prompt{position:absolute;left:50%;transform:translateX(-50%);bottom:54px}
+}
+@media (pointer:coarse) and (min-aspect-ratio:1.05) and (max-height:570px){
+  .camp{
+    width:min(41vw,370px);left:max(var(--left),5vw);top:var(--top);bottom:var(--bottom);
+    transform:none;justify-content:center;font-size:clamp(7px,2dvh,10px)
+  }
+  .camp .eyebrow{display:none}
+  .camp .portraits{margin:10px 0 4px}
+  .camp .face{width:clamp(44px,15dvh,68px);height:clamp(44px,15dvh,68px)}
+  .camp .perk,.camp .loadout{font-size:15px}
+  .camp .square{margin-top:8px}
+  .pair{bottom:var(--bottom);font-size:14px}
+  .marker small{display:none}
+  .sheet{font-size:15px;padding:12px 16px}
+  .sheet h2{margin:5px 0 12px}
+  .sheet.upgrade{width:100%}
+  .cards{flex-direction:row;gap:8px;margin:10px 0}
+  .card{padding:10px 8px;gap:5px}
+  .card .icon{display:none}
+  .card b{font-size:14px}
+  .sheet:is(.options,.pause){width:650px;display:grid;grid-template-columns:1fr 1fr;gap:6px 20px}
+  .sheet:is(.options,.pause) h2{grid-column:1/-1}
+  .controls{grid-column:1;grid-row:2/6;align-content:center;border:0;padding:0;margin:0}
+  .sheet .toggles,.sheet p,.sheet .primary,.sheet .plain{grid-column:2;margin:0}
+}
+@media (pointer:coarse) and (max-height:354px) and (orientation:landscape){
+  .camp h1{flex-direction:row;gap:7px}
+  .camp h1 span{font-size:20px;letter-spacing:.04em}
+  .camp h1 strong{font-size:26px}
+  .camp .portraits{margin:9px 0 1px}
+}

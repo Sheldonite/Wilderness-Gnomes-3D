@@ -6,8 +6,12 @@ music.volume=.29
 let tune='',ac:AudioContext|undefined
 export function unlockAudio(){
   if(!profile.sound)return
-  ac??=new AudioContext()
-  if(ac.state==='suspended')void ac.resume()
+  // A browser can interrupt audio during a call, or deny it entirely.
+  // Keep menu actions usable even if audio cannot be started.
+  try{
+    ac??=new AudioContext()
+    if(ac.state!=='running')void ac.resume().catch(()=>{})
+  }catch{return}
   if(music.paused&&tune)music.play().catch(()=>{})
 }
 export function track(name:string){

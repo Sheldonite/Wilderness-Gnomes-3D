@@ -1,7 +1,8 @@
 import * as T from 'three'
+import {touch} from './data'
 
 export function makeStage(){
-  const renderer=new T.WebGLRenderer({antialias:true, powerPreference:'high-performance'})
+  const renderer=new T.WebGLRenderer({antialias:!touch, powerPreference:'high-performance'})
   renderer.outputColorSpace=T.SRGBColorSpace
   renderer.shadowMap.enabled=true
   renderer.shadowMap.type=T.PCFSoftShadowMap
@@ -14,7 +15,7 @@ export function makeStage(){
   scene.background=sky; scene.fog=fog
   const sun=new T.DirectionalLight(0xffdf9e,3.45)
   sun.castShadow=true
-  sun.shadow.mapSize.set(2048,2048)
+  sun.shadow.mapSize.setScalar(touch?1024:2048)
   sun.shadow.bias=-.00016
   sun.shadow.normalBias=.019
   Object.assign(sun.shadow.camera,{left:-15,right:15,bottom:-15,top:15,near:1,far:69})
@@ -30,6 +31,8 @@ export function makeStage(){
   camera.layers.enable(1)
   scene.add(sun,sun.target,fill,skylight,portrait,rim)
   // Depth-dependent bokeh for the camp portrait. Gameplay always uses a sharp image.
+  // Render directly on mobile to avoid an extra multisampled HDR framebuffer.
+  const bokeh=!touch&&renderer.extensions.has('EXT_color_buffer_float')
   const pass=new T.WebGLRenderTarget(1,1,{type:T.HalfFloatType, samples:2,depthTexture:new T.DepthTexture(1,1)})
   const flat=new T.OrthographicCamera(-1,1,1,-1,0,1)
   const uniforms={colorMap:{value:pass.texture},depthMap:{value:pass.depthTexture},
@@ -77,14 +80,16 @@ export function makeStage(){
     camera.aspect=uniforms.aspect.value=w/h
     if(mode==='title'){
       const narrow=w/h<1.05
-      camera.setViewOffset(w,h,narrow?-w*.052:-w*.183,narrow?h*.231:0,w,h)
-      pass.setSize(Math.round(w*scale),Math.round(h*scale))
+      // Keep the wanderer and companion clear of the touch menu and toolbar.
+      const offsetX=narrow?(touch?.067:-.052):-.183
+      camera.setViewOffset(w,h,w*offsetX,narrow?h*(touch?.265:.231):0,w,h)
+      if(bokeh)pass.setSize(Math.round(w*scale),Math.round(h*scale))
     }else camera.clearViewOffset()
     camera.updateProjectionMatrix()
   }
   window.addEventListener('resize',size)
   function quality(high:boolean){
-    resolution=high?1.45:.78
+    resolution=high?1.45:touch?1:.78
     renderer.shadowMap.enabled=high
     size()
   }
@@ -105,14 +110,16 @@ export function makeStage(){
     }
     if(title){
       const portraitMode=innerWidth/innerHeight<1.05
-      const distance=portraitMode?Math.max(5.8,2.85/camera.aspect):Math.max(4.51,5.74/camera.aspect)
+      const distance=portraitMode?Math.max(touch?7.4:5.8,2.85/camera.aspect):Math.max(4.51,5.74/camera.aspect)
       uniforms.focus.value=distance
       camera.fov=portraitMode?44:37
       camera.position.set(.18+.16*Math.sin(t*.21),1.25+.04*Math.cos(t*.366),distance)
       camera.lookAt(0,.99,0)
     }else{
       const h=market?4.25:8.95,d=market?7.24:8.4
-      camera.fov=market?57:56
+      // On a narrow screen, keep approaching enemies and nearby stalls in view.
+      const narrow=touch?T.MathUtils.clamp((1-camera.aspect)*2,0,1):0
+      camera.fov=market?57+13*narrow:56+18*narrow
       camera.position.set(p.x+Math.sin(yaw)*d*zoom,p.y+h*zoom,p.z+Math.cos(yaw)*d*zoom)
       camera.lookAt(p.x,p.y+(market?1.92:.48),p.z)
     }
@@ -123,7 +130,7 @@ export function makeStage(){
     uniforms.time.value=t
   }
   function draw(){
-    if(mode==='title'){
+    if(mode==='title'&&bokeh){
       renderer.setRenderTarget(pass)
       renderer.render(scene,camera)
       renderer.setRenderTarget(null)

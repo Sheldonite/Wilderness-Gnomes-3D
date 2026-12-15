@@ -1,6 +1,8 @@
 import type {HeroId} from './wanderers'
 import type {CreatureId} from './creatures'
 
+export const touch=globalThis.matchMedia?.('(pointer: coarse)').matches??false
+
 export const heroes:Record<HeroId,{name:string;pet:CreatureId;buddy:string;trait:string;accent:string}>={
   wizard:{name:'Nick',pet:'mystery',buddy:'Mystery',trait:'+15% spell and ability power',accent:'#b3462c'},
   hailey:{name:'Hailey',pet:'midnight',buddy:'Midnight',trait:'+10% speed and +35% crystal reach',accent:'#75559f'},
@@ -66,7 +68,7 @@ export const skills={
 } as const
 export type Skill=keyof typeof skills
 export function newProfile(){
-  return {hero:'wizard' as HeroId,weapon:'spell' as Gear,gold:0,rocks:0,rank:{spell:1} as Record<string,number>,aura:'',buddy:'',trail:false,sound:true,high:true}
+  return {hero:'wizard' as HeroId,weapon:'spell' as Gear,gold:0,rocks:0,rank:{spell:1} as Record<string,number>,aura:'',buddy:'',trail:false,sound:true,high:!touch}
 }
 const key='wilderness-gnomes-3d:1'
 export function load(){
