@@ -8,6 +8,8 @@ Choose one of four wanderers and see how long you and your companion can survive
 
 Pick a wanderer and enter the woods. Your starting arm attacks automatically. Collect blue crystals to gain levels, dodge red attack markers and pick up treasure before it gets left behind. The Squirrel Chief arrives after one minute. Survive each fight to start the next countdown.
 
+Scouts charge along red lanes. Step sideways when the arrows appear. Acorn barrages mark your position and the path ahead, so cut to one side or dash through the danger. Bosses attack faster below half health. Enemy strength rises with time and your level.
+
 Only **elite creatures** drop treasure chests. Look for a gold ring and an Elite health bar. The first elite appears 45–55 seconds into a run. Later appearances are 90–150 seconds apart and wait for any active boss or elite to clear. Each defeated elite drops one chest with 3 gold and an ability rank when available. Boss relics appear as purple gems in gold rings.
 
 | Control | Action |
@@ -22,7 +24,7 @@ Only **elite creatures** drop treasure chests. Look for a gold ring and an Elite
 | R during upgrades | Reroll when available |
 | Esc | Pause, resume or close a shop |
 
-Your companion gains a rank with each level up to rank 10. Nick travels with Mystery, Hailey with Midnight, Sheldon with Frankie and Ron with Tobias.
+Your companion gains a rank with each level up to rank 10. Nick travels with Mystery, Hailey with Midnight, Sheldon with Frankie and Ron with Tobias. Sheldon starts with one Frankie, gains a second at level 2 and reaches the maximum of three at level 4. All three keep gaining ranks together.
 
 At zero health, you immediately regain control in Newnan Market Square at full health. Collected gold and rare rocks go into your permanent balance. Temporary skills, foes and attacks clear. Walk up to Ellis for new starting arms, June for permanent upgrades, Moss for cosmetics or Wren for charms. Head through the central arch with F or click **Enter the woods**.
 
@@ -30,7 +32,7 @@ This adaptation uses a new 3D map, movement and collision model, and rebalanced 
 
 ## Development
 
-Use Node.js 22.12 or newer. Run `npm ci`, then `npm run dev` for local development. Run `npm run build` to type-check, build the site in `dist/` and regenerate the offline file. Run `npm test` with Chrome installed for the gameplay, persistence, market and offline checks. The tests create their own temporary browser profile.
+Use Node.js 22.12 or newer. Run `npm ci`, then `npm run dev` for local development. Run `npm run build` to type-check, build the site in `dist/` and regenerate the offline file. Run `npm test` with Chrome installed for the gameplay, persistence, market and offline checks. The tests create their own temporary browser profile. Run `node tests/balance.mjs 3` to compare three seeded runs per wanderer with different movement strategies and gear.
 
 The terrain maps, market textures, music, portraits, and selected mesh data are included. [Credits](CREDITS.md) lists their sources.
 

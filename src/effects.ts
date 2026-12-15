@@ -53,6 +53,7 @@ const geo={
   crystal:new T.OctahedronGeometry(.16),orb:new T.SphereGeometry(.118,10,8),
   coin:new T.CylinderGeometry(.166,.166,.05,16).rotateX(Math.PI/2),
   ring:new T.RingGeometry(.944,1,56).rotateX(-Math.PI/2),dot:new T.IcosahedronGeometry(.044),
+  warning:new T.RingGeometry(.932,1,56).rotateX(-Math.PI/2),
   disk:new T.CircleGeometry(1,48).rotateX(-Math.PI/2),
   box:new T.BoxGeometry(.65,.46,.49),band:new T.BoxGeometry(.079,.497,.508),
   robe:new T.CylinderGeometry(.091,.232,.345,14),head:new T.SphereGeometry(.213,16,12),shoe:new T.SphereGeometry(.068,10,7),
@@ -66,8 +67,35 @@ export function part(key:keyof typeof geo,color:number,lit=false){
  const k=key+color+lit
  if(!mats.has(k))mats.set(k,lit?
    new T.MeshStandardMaterial({color,roughness:.48,metalness:key==='coin'?.6:.19,emissive:color,emissiveIntensity:.13}):
-   new T.MeshBasicMaterial({color,side:T.DoubleSide,toneMapped:false,transparent:key==='disk',opacity:key==='disk'?.17:1,depthWrite:key!=='disk'}))
+   new T.MeshBasicMaterial({color,side:T.DoubleSide,toneMapped:false,transparent:key==='disk'||key==='warning',opacity:key==='disk'?.17:key==='warning'?.75:1,depthWrite:key!=='disk'&&key!=='warning',depthTest:key!=='warning'}))
  return new T.Mesh(geo[key],mats.get(k))
+}
+// Use short segments so a rise in the path cannot hide an entire charge.
+const laneMaterial=new T.MeshBasicMaterial({color:0xff3424,transparent:true,opacity:.32,depthWrite:false,side:T.DoubleSide,toneMapped:false})
+const chevron=new T.BufferGeometry()
+chevron.setAttribute('position',new T.Float32BufferAttribute([
+  -.48,0,-.21,0,0,.05,0,0,.22, -.48,0,-.21,0,0,.22,-.48,0,-.04,
+  .48,0,-.21,0,0,.22,0,0,.05, .48,0,-.21,.48,0,-.04,0,0,.22
+],3))
+const laneArrow=new T.MeshBasicMaterial({color:0xffcc80,side:T.DoubleSide,toneMapped:false})
+export function chargeLane(e:{x:number;z:number;dx:number;dz:number;radius:number},length:number,floor:(x:number,z:number)=>number){
+  const group=new T.Group(),n=Math.ceil(length/1.5),step=length/n
+  group.position.set(e.x,0,e.z)
+  group.rotation.y=Math.atan2(e.dx,e.dz)
+  const height=(t:number)=>floor(e.x+e.dx*t,e.z+e.dz*t)
+  for(let i=0;i<n;i++){
+    const start=height(i*step),end=height((i+1)*step)
+    const m=new T.Mesh(plane,laneMaterial)
+    m.position.set(0,(start+end)*.5+.16,(i+.5)*step)
+    m.rotation.x=Math.atan2(start-end,step)
+    m.scale.set(2*(e.radius+.47),1,Math.hypot(step,start-end))
+    const arrow=new T.Mesh(chevron,laneArrow)
+    arrow.position.copy(m.position)
+    arrow.position.y+=.02
+    arrow.rotation.x=m.rotation.x
+    group.add(m,arrow)
+  }
+  return group
 }
 export function chest(){
  const box=part('box',0x854221,true)

@@ -169,7 +169,7 @@ export class UI{
       <div class="rowtext"><b>${h.name}</b> <span id="lvl"></span></div>
       <div class="bar life"><i id="health"></i><span id="hp"></span></div>
       <div class="bar"><i id="xp"></i></div>
-      <div class="petinfo">${icon('paw')}${h.buddy} <span id="rank"></span></div>
+      <div class="petinfo">${icon('paw')}<b id="buddy">${h.buddy}</b> <span id="rank"></span></div>
       </section></div>
       <div class="clock"><b id="time"></b><span id="boss"></span><div class="bar life" id="bossBar"><i id="bossHP"></i></div></div>
       <div id="direction" hidden>${icon('enter')}</div>
@@ -234,6 +234,7 @@ export class UI{
     })
     label('time',fmt(g.elapsed));label('hp',Math.ceil(g.hp)+' / '+g.maxHp);label('lvl','Lv. '+g.lvl)
     $('health').style.width=100*g.hp/g.maxHp+'%';$('xp').style.width=100*g.xp/g.next+'%'
+    label('buddy',heroes[profile.hero].buddy+(g.pets.length>1?' ×'+g.pets.length:''))
     label('rank','Rank '+g.rank);label('gold',g.gold);label('rocks',g.rocks);label('kills',g.kills)
     label('boss',g.nextBoss[1]+(g.boss?'':' in '+fmt(Math.ceil(g.due-g.elapsed))))
     $('bossBar').hidden=!g.boss

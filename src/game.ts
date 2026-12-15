@@ -1,10 +1,11 @@
 import * as T from 'three'
+import {MAX_FRANKIES,MAX_WILD,CHARGE_SPEED,enemyStats,waveInterval} from './difficulty'
 import {makeWanderer,type HeroId} from './wanderers'
 import {makeCreature,type CreatureId} from './creatures'
 import {heroes,bosses,profile,gear,skills,type Skill,level,save} from './data'
 import {foot,wet,makeForest} from './forest'
 import {makeMarket} from './market'
-import {part,glow,chest,relicGem,shadow,Effects,tone,track,tinyFriend} from './effects'
+import {part,glow,chest,relicGem,chargeLane,shadow,Effects,tone,track,tinyFriend} from './effects'
 
 const {min,max,abs,cos,sin,atan2,hypot,random,PI}=Math
 const TAU=PI*2
@@ -13,11 +14,11 @@ type Actor=ReturnType<typeof makeCreature>
 type Enemy=Point & {
   id:CreatureId;model:Actor;hp:number;max:number;radius:number;speed:number;damage:number;
   shadow:T.Mesh;boss:boolean;elite:boolean;fly:boolean;atk:number;flinch:number;slow:number;
-  timer:number;move:number;charge:number;dx:number;dz:number;seed:number;mark?:T.Mesh
+  timer:number;move:number;charge:number;windup:number;dx:number;dz:number;seed:number;mark?:T.Group
 }
 type Pickup=Point&{obj:T.Object3D;kind:'xp'|'coin'|'chest'|'relic'|'rock'|'life';n:number;pull:boolean}
 type Shot=Point&{obj:T.Object3D;hit:Set<Enemy>;target?:Enemy;age:number;damage:number;left:number;dx:number;dz:number}
-type Patch=Point&{obj:T.Object3D;type:'spore'|'acorn'|'snare'|'danger';ttl:number;tick:number;r:number;power:number}
+type Patch=Point&{obj:T.Object3D;falling?:T.Mesh;type:'spore'|'acorn'|'snare'|'danger';ttl:number;tick:number;r:number;power:number}
 type Ally=Point&{model:Actor;cd:number;target?:Enemy;attack:number;hits:Set<Enemy>;floor:T.Mesh}
 export type State='title'|'run'|'market'
 export type Panel='pause'|'options'|'shop'|'upgrade'|'gear'|''
@@ -58,6 +59,8 @@ export class Game{
   orbits:T.Object3D[]=[]
   boss?:Enemy;bossIndex=0;due=60;spawnIn=0;shootIn=0;buff=0;barrier=0
   nextEliteAt=Infinity
+  nextAmbushAt=Infinity
+  nextBarrageAt=Infinity
   activeShop?:ReturnType<typeof makeMarket>['stalls'][number]
   changes=0;message='';messageTime=0;hurt=0
   constructor(scene:T.Scene){
@@ -90,6 +93,8 @@ export class Game{
     this.elapsed=this.yaw=this.speed=this.dash=this.dashCD=this.attack=this.inv=this.hurt=this.messageTime=0
     this.zoom=1;this.boss=undefined;this.bossIndex=0;this.due=60;this.skills={};this.lastCast={}
     this.nextEliteAt=state==='run'?eliteTiming.first():Infinity
+    this.nextAmbushAt=state==='run'?18:Infinity
+    this.nextBarrageAt=state==='run'?32:Infinity
     this.xp=this.kills=this.rocks=this.gold=this.queue=this.relicQueue=this.decision=this.barrier=this.buff=this.shootIn=0
     this.flashes=[]
     this.lvl=1;this.rerolls=1+Number(profile.hero==='sheldon')+level('clover')
@@ -109,8 +114,8 @@ export class Game{
     this.addPet()
     this.equipBuddy()
     if(state==='run'){
-      this.spawnIn=1.17
-      for(let i=0;i<4;i++)this.spawn(false,i*1.62+.36,6.2+i*1.46)
+      this.spawnIn=.9
+      for(let i=0;i<5;i++)this.spawn(false,i*TAU/5+.36,6.5+i*1.6)
       this.notice('WASD to move  ·  Space to dash  ·  Attacks are automatic',5.5)
     }
     track(state==='title'?'':'woods')
@@ -134,6 +139,8 @@ export class Game{
     this.actors.add(this.buddy.root)
   }
   addPet(){
+    const limit=profile.hero==='sheldon'?min(MAX_FRANKIES,1+Math.floor(this.lvl/2)):1
+    if(this.pets.length>=limit)return
     const model=makeCreature(heroes[profile.hero].pet),floor=shadow(1.08)
     if(this.state==='title'){
       if(profile.hero==='sheldon')model.root.scale.multiplyScalar(.53)
@@ -251,20 +258,20 @@ export class Game{
     if(this.state==='run')this.combat(dt)
     this.pose(dt);this.effects.tick(dt)
   }
-  spawn(boss=false,a=random()*TAU,r=10+4*random()){
-    const index=min(wild.length,2+Math.floor(this.elapsed/24))
-    const species=pick(wild.slice(0,index)),id=boss?this.nextBoss[0]:species
+  spawn(boss=false,a=random()*TAU,r=9+4*random(),forced?:keyof typeof stats){
+    const index=min(wild.length,2+Math.floor(this.elapsed/14))
+    const species=forced??pick(wild.slice(0,index)),id=boss?this.nextBoss[0]:species
     const [hp,speed,damage,rad]=stats[species]
     const model=makeCreature(id)
     const p=this.p
     let x=p.x+sin(a)*r,z=p.z-cos(a)*r
     if(hypot(x,z)>46){x=p.x-sin(a)*r;z=p.z+cos(a)*r}
-    const health=boss?Math.floor(1350*(1+this.bossIndex*.81)**1.35):Math.ceil(hp*(1+.047*this.lvl+.00085*this.elapsed))
+    const scaled=enemyStats(hp,speed,damage,this.elapsed,this.lvl,boss?this.bossIndex:undefined)
     const radius=boss?1:rad
     const base=shadow(radius*3.05)
-    const e:Enemy={x,z,id,model,hp:health,max:health,radius,speed:boss?2.8:speed*min(1.5,1+this.elapsed/600),
-      damage:boss?24:damage+Math.floor(this.elapsed/115),shadow:base,boss,elite:false,fly:id==='buzzard'||id==='kingFrankie',
-      atk:0,flinch:0,slow:0,timer:boss?2:random()*2+3,move:0,charge:0,dx:0,dz:0,seed:random()*21}
+    const e:Enemy={x,z,id,model,hp:scaled.health,max:scaled.health,radius,speed:scaled.speed,
+      damage:scaled.damage,shadow:base,boss,elite:false,fly:id==='buzzard'||id==='kingFrankie',
+      atk:0,flinch:0,slow:0,timer:boss?1.4:random()*1.8+2,move:0,charge:0,windup:0,dx:0,dz:0,seed:random()*21}
     this.pushOut(e,radius)
     this.actors.add(model.root,base);this.foes.push(e)
     if(boss){
@@ -292,6 +299,31 @@ export class Game{
     e.model.root.add(aura)
     this.nextEliteAt=this.elapsed+eliteTiming.interval()
     this.notice('Elite nearby  ·  Defeat it for a treasure chest')
+  }
+  ambush(){
+    const [x,z]=this.input()
+    const bearing=x||z?atan2(x,z):random()*TAU
+    const count=min(5,3+Math.floor(this.elapsed/90),MAX_WILD-this.foes.length)
+    for(let i=0;i<count;i++){
+      const angle=bearing+(i-(count-1)/2)*1.07
+      const scout=this.spawn(false,PI-angle,8.5+random()*1.5,'scout')
+      scout.timer=.85+i*.38
+    }
+    this.notice('Scout ambush  ·  Dodge the red lanes',2.1)
+    this.nextAmbushAt=this.elapsed+max(14,23-this.elapsed*.04)
+  }
+  barrage(){
+    // Red circles stay where they were aimed, so changing course avoids the strike.
+    const [x,z]=this.input(),p=this.p
+    const power=27+min(22,this.lvl)
+    this.patch('danger',p,1.92,1.08,power,true)
+    if(x||z){
+      for(const side of [-1,1]){
+        this.patch('danger',{x:p.x+x*5.1+side*z*1.35,z:p.z+z*5.1-side*x*1.35},1.8,.94,power,true)
+      }
+    }
+    if(this.nextBarrageAt===32)this.notice('Acorn barrage  ·  Get clear of the red circles',2.4)
+    this.nextBarrageAt=this.elapsed+max(5.8,12-this.lvl*.38)
   }
   nearest(p:Point,reach:number,skip?:Set<Enemy>){
     let best:Enemy|undefined
@@ -336,7 +368,7 @@ export class Game{
       this.effects.burst(e.x,y,e.z,0xffcf58,16)
       this.notice('Elite defeated  ·  Treasure chest dropped')
     }
-    if(random()<.06)this.drop(e,'life')
+    if(random()<.03)this.drop(e,'life')
     if(e.boss){
       const hasRelic=this.bossIndex>0&&relics.some(k=>this.k(k)<3)
       if(hasRelic)this.drop(e,'relic')
@@ -351,7 +383,7 @@ export class Game{
       const d=dist(e,at)
       if(d>r+e.radius)continue
       this.hit(e,power,color)
-      if(push&&d>.01&&!e.boss){e.x+=push*(e.x-at.x)/d;e.z+=push*(e.z-at.z)/d}
+      if(push&&d>.01&&!e.boss&&e.charge<=0){e.x+=push*(e.x-at.x)/d;e.z+=push*(e.z-at.z)/d}
     }
   }
   drop(e:Point,kind:Pickup['kind'],n=1){
@@ -380,7 +412,7 @@ export class Game{
             this.xp+=d.n
             while(this.xp>=this.next){
               this.xp-=this.next;this.lvl++;this.queue++
-              if(profile.hero==='sheldon'&&this.pets.length<min(5,1+Math.floor(this.lvl/2)))this.addPet()
+              if(profile.hero==='sheldon')this.addPet()
             }
             break
           case 'coin':this.gold+=d.n;tone('coin');break
@@ -452,6 +484,7 @@ export class Game{
   }
   enemies(dt:number){
     const p=this.p
+    const [moveX,moveZ]=this.input()
     for(let i=0;i<this.foes.length;i++){
       const e=this.foes[i]
       if(e.hp<=0)continue
@@ -461,12 +494,17 @@ export class Game{
       if(d>34&&!e.boss){
         e.model.root.removeFromParent();e.shadow.removeFromParent();e.mark?.removeFromParent();e.hp=0;continue
       }
-      const rolling=e.id==='armadillo'||e.id==='buck'||e.fly
-      if((e.boss||rolling)&&e.timer<0&&d<12){
-        e.timer=e.boss?4.6:6.3
+      const rolling=e.id==='armadillo'||e.id==='buck'||e.id==='scout'||e.fly
+      if((e.boss||rolling||e.elite)&&e.timer<0&&e.charge<=0&&d<12){
         const angle=atan2(dx,dz)
         const hot=e.hp<e.max*.5
+        e.timer=e.boss?(hot?2.62:3.35):e.elite?3.8:5.2
         const move=e.move++
+        // Lock the forecast once, giving the player time to sidestep or reverse.
+        if(e.boss||e.elite){
+          const lead=hot?5.1:4.6
+          this.patch('danger',{x:p.x+moveX*lead,z:p.z+moveZ*lead},hot?1.98:1.72,.97,e.boss?31:21)
+        }
         if(e.id==='oven'){
           const n=move%3===1?6:3
           for(let j=0;j<n;j++){
@@ -497,38 +535,44 @@ export class Game{
           e.atk=1
         }else{
           if(e.id==='chief'&&move%2===1){
-            for(let j=0;j<3;j++)this.spawn(false,j*TAU/3,7.2)
+            for(let j=0;j<4;j++)this.spawn(false,j*TAU/4,7.2)
           }
-          e.dx=dx/d;e.dz=dz/d
-          e.mark=part('disk',0xff391b)
-          e.mark.scale.set(e.radius+.31,1,d*.5+1)
-          e.mark.position.set((p.x+e.x)/2,foot(e.x,e.z)+.15,(p.z+e.z)/2)
-          e.mark.rotation.y=angle;this.props.add(e.mark)
-          e.charge=(d+2)/13
+          const lead=e.boss?2.4:e.id==='scout'?3.3:1.6
+          const tx=dx+moveX*lead,tz=dz+moveZ*lead,length=hypot(tx,tz)
+          e.dx=length>.01?tx/length:dx/d;e.dz=length>.01?tz/length:dz/d
+          e.windup=e.boss?.84:.72
+          e.charge=(length+2)/CHARGE_SPEED
+          e.mark=chargeLane(e,length+2,foot)
+          this.props.add(e.mark)
         }
       }
-      if(e.mark&&e.timer<(e.boss?3.65:5.61)){
+      e.windup=max(0,e.windup-dt)
+      if(e.mark&&e.windup===0){
         e.mark.removeFromParent();e.mark=undefined;e.atk=1
       }
       if(e.charge>0){
         turn(e.model.root,atan2(e.dx,e.dz),dt)
         if(!e.mark){
-          e.x+=e.dx*13*dt;e.z+=e.dz*13*dt;e.charge-=dt
+          const step=CHARGE_SPEED*min(dt,e.charge)
+          e.x+=e.dx*step;e.z+=e.dz*step;e.charge-=dt
           if(e.charge<=0&&e.id==='king'){
             this.patch('danger',e,3.35,.87,27)
             if(e.move%3)e.timer=.22
           }
         }
       }else{
-        let v=e.speed*(e.boss&&d>6?1.43:1)*(e.slow>0?(e.boss?.72:.41):1)*(1-e.flinch*.62)
+        let v=e.speed*(e.boss&&d>6?1.43:1)*(e.slow>0?(e.boss?.72:.41):1)*(1-e.flinch*((e.boss||e.elite)?.14:.44))
         if(d<e.radius+.15)v=0
         const w=sin(this.time*2+e.seed)*min(d*.14,.43)
-        e.x+=(dx/d*v+w*dz/d)*dt;e.z+=(dz/d*v-w*dx/d)*dt
-        turn(e.model.root,atan2(dx,dz),dt)
+        const lead=(e.boss||e.elite||e.seed<9)?min(3.4,max(0,d-1)*.64):0
+        const aimX=dx+lead*moveX,aimZ=dz+lead*moveZ,range=hypot(aimX,aimZ)||1
+        e.x+=(aimX/range*v+w*dz/d)*dt;e.z+=(aimZ/range*v-w*dx/d)*dt
+        turn(e.model.root,atan2(aimX,aimZ),dt)
       }
       for(let j=0;j<i;j++){
         const b=this.foes[j],l=dist(b,e),gap=(e.radius+b.radius)*.92-l
-        if(gap>0&&l>.002){
+        // A charge must follow its advertised line, even in a crowd.
+        if(gap>0&&l>.002&&e.charge<=0&&b.charge<=0){
           const x=(e.x-b.x)/l*gap*.5,z=(e.z-b.z)/l*gap*.5
           e.x+=x;e.z+=z;b.x-=x;b.z-=z
         }
@@ -542,8 +586,8 @@ export class Game{
           e.x-=dz/d*side;e.z+=dx/d*side
         }
       }
-      if(d<e.radius+.47&&!e.mark){
-        e.atk=1;this.hurtPlayer(e.damage+(e.charge>0?6:0))
+      if(dist(p,e)<e.radius+.47&&!e.mark){
+        e.atk=1;this.hurtPlayer(e.damage+(e.charge>0?9:0))
         if(this.hp<=0)return
       }
     }
@@ -630,10 +674,23 @@ export class Game{
       return alive
     })
   }
-  patch(type:Patch['type'],at:Point,r:number,ttl:number,power:number){
+  patch(type:Patch['type'],at:Point,r:number,ttl:number,power:number,fallingAcorn=false){
     const c=type==='spore'?0xdc65ff:type==='snare'?0x8bed61:type==='acorn'?0xffc836:0xff371c
     const obj=new T.Group()
     for(const key of ['disk','ring'] as const){const m=part(key,c);m.scale.setScalar(r);obj.add(m)}
+    if(type==='danger'){
+      const warning=part('warning',0xff4421)
+      warning.scale.setScalar(r)
+      obj.add(warning)
+    }
+    let falling:T.Mesh|undefined
+    if(fallingAcorn||type==='acorn'){
+      falling=part('orb',fallingAcorn?0xbc6826:0xd18734,true)
+      falling.scale.set(2,3,2)
+      if(fallingAcorn)falling.add(glow(0xff5121,.51))
+      falling.position.y=ttl*(fallingAcorn?6:12)
+      obj.add(falling)
+    }
     if(type==='spore'){
       const cap=part('cap',c,true),stem=part('stem',0xfff4be,true)
       cap.position.y=.22;stem.position.y=.11;obj.add(cap,stem)
@@ -642,9 +699,8 @@ export class Game{
       const b=part('briar',0x76b43a,true)
       b.position.set(sin(j*PI/6)*r,.15,cos(j*PI/6)*r);obj.add(b)
     }
-    if(type==='acorn'){const m=part('orb',0xd18734,true);m.scale.set(2,3,2);obj.add(m)}
     obj.position.set(at.x,foot(at.x,at.z)+.086,at.z);this.props.add(obj)
-    this.patches.push({x:at.x,z:at.z,obj,type,r,ttl,tick:0,power})
+    this.patches.push({x:at.x,z:at.z,obj,falling,type,r,ttl,tick:0,power})
   }
   abilities(dt:number){
     const p=this.p
@@ -684,7 +740,7 @@ export class Game{
     }
     this.patches=this.patches.filter(a=>{
       a.ttl-=dt;a.tick-=dt
-      if(a.type==='acorn')a.obj.children[2].position.y=max(0,a.ttl*12)
+      if(a.falling)a.falling.position.y=max(0,a.ttl*(a.type==='danger'?6:12))
       if(a.ttl<=0){
         if(a.type==='danger'){
           this.effects.ring(a.x,a.obj.position.y,a.z,0xff542e,a.r)
@@ -708,12 +764,14 @@ export class Game{
     this.flashes=this.flashes.filter(f=>this.time-f.birth<.64)
     this.hp=min(this.maxHp,this.hp+dt*.25*level('spring'))
     if(!this.boss&&this.elapsed>=this.due)this.spawn(true,-this.yaw,8)
-    if(this.elapsed>=this.nextEliteAt&&!this.boss&&this.foes.length<38&&!this.foes.some(e=>e.elite&&e.hp>0)){
+    if(this.elapsed>=this.nextEliteAt&&!this.boss&&this.foes.length<MAX_WILD&&!this.foes.some(e=>e.elite&&e.hp>0)){
       this.spawnElite()
     }
-    if(this.spawnIn<=0&&this.foes.length<38){
+    if(this.elapsed>=this.nextAmbushAt&&!this.boss&&this.foes.length<=MAX_WILD-3)this.ambush()
+    if(this.elapsed>=this.nextBarrageAt)this.barrage()
+    if(this.spawnIn<=0&&this.foes.length<MAX_WILD){
       this.spawn()
-      this.spawnIn=max(.225,.78/(1+this.elapsed*.006))*(this.boss?1.52:1)
+      this.spawnIn=waveInterval(this.elapsed,!!this.boss)
     }
     this.enemies(dt)
     if(this.hp<=0){this.returnHome();return}

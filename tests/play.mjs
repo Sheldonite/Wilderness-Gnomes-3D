@@ -53,6 +53,11 @@ try{
   await click('buy:crossbow')
   await until(()=>document.querySelector('[data-action="buy:crossbow"]').innerText.includes('Equipped'))
   await p.keyboard.press('Escape')
+  // Seed before the game module reads Math.random.
+  await p.addInitScript(()=>{
+    let seed=4288
+    Math.random=()=> (seed=(Math.imul(1664525,seed)+1013904223)>>>0)/4294967296
+  })
   await p.reload();await wait()
   assert.match(await p.locator('.loadout').innerText(),/Heartwood Crossbow/i)
   assert.equal(await p.evaluate(()=>wg.game.hero.root.name),'ron')
@@ -118,12 +123,75 @@ try{
     if(chests().length||g.gold!==3||g.k('power')!==2)throw Error('Missing elite chest reward')
   })
   console.log('PASS  rare elite timing, exclusive chest drops, collection and boss relics')
+  const companions=await p.evaluate(ids=>{
+    const g=wg.game
+    const snapshot=()=>[g.lvl,g.rank,g.pets.map(pet=>pet.model.root.name)]
+    const grant=xp=>{g.drop(g.p,'xp',xp);g.collect(.025)}
+    return ids.map(id=>{
+      g.select(id)
+      g.reset('run')
+      const levels=[snapshot()]
+      let total=0
+      for(let lvl=2;lvl<=15;lvl++){
+        total+=g.next
+        grant(g.next)
+        levels.push(snapshot())
+      }
+      g.reset('run')
+      const reset=snapshot()
+      grant(total) // One crystal crossing every flock threshold.
+      return {levels,reset,jump:snapshot()}
+    })
+  },names)
+  companions.forEach(({levels,reset,jump},i)=>{
+    const expected=Array.from({length:15},(_,index)=>{
+      const lvl=index+1
+      const count=names[i]==='sheldon'?(lvl>=4?3:lvl>=2?2:1):1
+      return [lvl,Math.min(lvl,10),Array(count).fill(pets[i])]
+    })
+    assert.deepEqual(levels,expected,names[i]+' companion progression')
+    assert.deepEqual(reset,expected[0],names[i]+' companion reset')
+    assert.deepEqual(jump,expected.at(-1),names[i]+' multi-level reward')
+  })
+  console.log('PASS  three-Frankie limit, solo companions, rank 10, reset and multi-level XP')
+  await p.evaluate(()=>{
+    const g=wg.game
+    g.reset('run')
+    g.spawnIn=g.shootIn=g.pets[0].cd=100
+    g.elapsed=g.nextAmbushAt-.04
+    g.tick(.025)
+    const scouts=()=>g.foes.filter(e=>e.id==='scout')
+    if(scouts().length)throw Error('Early scout pack')
+    g.tick(.025)
+    const pack=scouts()
+    if(pack.length!==3||pack[1].timer<=pack[0].timer)throw Error('Missing staggered ambush')
+    const e=pack[0]
+    e.x=g.p.x;e.z=g.p.z-5;e.timer=0
+    g.enemies(.025)
+    if(!e.mark?.parent||e.windup<=0)throw Error('Missing charge warning')
+    const {x,z,dx,dz}=e
+    g.p.x+=2
+    for(let i=0;i<20;i++)g.enemies(.025)
+    if(e.x!==x||e.z!==z||e.dx!==dx||e.dz!==dz)throw Error('Charge moved or retargeted during warning')
+    for(let i=0;i<12;i++)g.enemies(.025)
+    if(e.mark||e.charge<=0||e.z<=z)throw Error('Expected charge after warning')
+
+    for(const sidestep of [false,true]){
+      g.reset('run')
+      g.stick.z=-1
+      g.barrage()
+      const hp=g.hp
+      if(g.patches.length!==3||g.patches.some(a=>!a.falling||a.ttl<.9))throw Error('Missing barrage warning')
+      if(sidestep)g.p.x+=3
+      for(let i=0;i<46;i++)g.abilities(.025)
+      if(g.patches.length||(g.hp===hp)!==sidestep)throw Error('Barrage must hit only inside the marked circles')
+    }
+  })
+  console.log('PASS  staggered scouts, locked charge lanes and avoidable acorn volleys')
   // Every hero / companion pair receives at least one natural upgrade and reaches a real defeat.
   const plays=await p.evaluate(()=>{
     const {ui,game:g}=wg
-    const data=[],original=Math.random
-    let seed=4288
-    Math.random=()=> (seed=(Math.imul(1664525,seed)+1013904223)>>>0)/4294967296
+    const data=[]
     for(let k=0;k<4;k++){
       ui.action('hero:'+k)
       g.reset('run')
@@ -135,7 +203,6 @@ try{
       }
       data.push({levels,kills,sec:t/40,end:g.state,menu:g.panel})
     }
-    Math.random=original
     return data
   })
   console.log('Simulated runs',plays)
