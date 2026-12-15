@@ -4,7 +4,7 @@ import {makeCreature,type CreatureId} from './creatures'
 import {heroes,bosses,profile,gear,skills,type Skill,level,save} from './data'
 import {foot,wet,makeForest} from './forest'
 import {makeMarket} from './market'
-import {part,glow,chest,shadow,Effects,tone,track,tinyFriend} from './effects'
+import {part,glow,chest,relicGem,shadow,Effects,tone,track,tinyFriend} from './effects'
 
 const {min,max,abs,cos,sin,atan2,hypot,random,PI}=Math
 const TAU=PI*2
@@ -12,7 +12,7 @@ type Point={x:number;z:number}
 type Actor=ReturnType<typeof makeCreature>
 type Enemy=Point & {
   id:CreatureId;model:Actor;hp:number;max:number;radius:number;speed:number;damage:number;
-  shadow:T.Mesh;boss:boolean;fly:boolean;atk:number;flinch:number;slow:number;
+  shadow:T.Mesh;boss:boolean;elite:boolean;fly:boolean;atk:number;flinch:number;slow:number;
   timer:number;move:number;charge:number;dx:number;dz:number;seed:number;mark?:T.Mesh
 }
 type Pickup=Point&{obj:T.Object3D;kind:'xp'|'coin'|'chest'|'relic'|'rock'|'life';n:number;pull:boolean}
@@ -28,6 +28,7 @@ const stats={
  doe:[108,2.94,17,.53,18],fawn:[66,3.24,10,.44,10],buck:[165,2.8,21,.64,30],armadillo:[210,2.05,23,.52,35],buzzard:[126,3.41,19,.48,26]
 }
 const wild=Object.keys(stats) as (keyof typeof stats)[]
+const eliteTiming={first:()=>45+random()*10,interval:()=>90+random()*60}
 const pick=<T>(list:T[])=>list[Math.floor(random()*list.length)]
 const relics:Skill[]=['crown','storm','phoenix']
 const learners=(Object.keys(skills) as Skill[]).filter(k=>!relics.includes(k))
@@ -56,6 +57,7 @@ export class Game{
   lastCast:Record<string,number>={}
   orbits:T.Object3D[]=[]
   boss?:Enemy;bossIndex=0;due=60;spawnIn=0;shootIn=0;buff=0;barrier=0
+  nextEliteAt=Infinity
   activeShop?:ReturnType<typeof makeMarket>['stalls'][number]
   changes=0;message='';messageTime=0;hurt=0
   constructor(scene:T.Scene){
@@ -87,6 +89,7 @@ export class Game{
     this.foes=[];this.drops=[];this.shots=[];this.patches=[];this.pets=[];this.orbits=[]
     this.elapsed=this.yaw=this.speed=this.dash=this.dashCD=this.attack=this.inv=this.hurt=this.messageTime=0
     this.zoom=1;this.boss=undefined;this.bossIndex=0;this.due=60;this.skills={};this.lastCast={}
+    this.nextEliteAt=state==='run'?eliteTiming.first():Infinity
     this.xp=this.kills=this.rocks=this.gold=this.queue=this.relicQueue=this.decision=this.barrier=this.buff=this.shootIn=0
     this.flashes=[]
     this.lvl=1;this.rerolls=1+Number(profile.hero==='sheldon')+level('clover')
@@ -260,7 +263,7 @@ export class Game{
     const radius=boss?1:rad
     const base=shadow(radius*3.05)
     const e:Enemy={x,z,id,model,hp:health,max:health,radius,speed:boss?2.8:speed*min(1.5,1+this.elapsed/600),
-      damage:boss?24:damage+Math.floor(this.elapsed/115),shadow:base,boss,fly:id==='buzzard'||id==='kingFrankie',
+      damage:boss?24:damage+Math.floor(this.elapsed/115),shadow:base,boss,elite:false,fly:id==='buzzard'||id==='kingFrankie',
       atk:0,flinch:0,slow:0,timer:boss?2:random()*2+3,move:0,charge:0,dx:0,dz:0,seed:random()*21}
     this.pushOut(e,radius)
     this.actors.add(model.root,base);this.foes.push(e)
@@ -268,6 +271,27 @@ export class Game{
       this.boss=e;this.notice(this.nextBoss[1]+' has arrived');track(this.nextBoss[2])
     }
     return e
+  }
+  spawnElite(){
+    const e=this.spawn(false,-this.yaw+(random()<.5?-.62:.62),7.2)
+    e.elite=true
+    e.max*=5
+    e.hp=e.max
+    e.damage=Math.round(e.damage*1.3)
+    e.speed*=1.15
+    e.radius*=1.35
+    this.pushOut(e,e.radius)
+    e.model.root.scale.multiplyScalar(1.35)
+    e.shadow.scale.multiplyScalar(1.35)
+    const ring=part('ring',0xffcf58)
+    ring.scale.setScalar(.42)
+    ring.position.y=.05
+    e.shadow.add(ring)
+    const aura=glow(0xffb31c,3.8*e.radius)
+    aura.position.y=.44
+    e.model.root.add(aura)
+    this.nextEliteAt=this.elapsed+eliteTiming.interval()
+    this.notice('Elite nearby  ·  Defeat it for a treasure chest')
   }
   nearest(p:Point,reach:number,skip?:Set<Enemy>){
     let best:Enemy|undefined
@@ -307,10 +331,16 @@ export class Game{
     this.drop(e,'xp',e.boss?85:stats[e.id as keyof typeof stats][4])
     if(e.boss||this.kills%3===0)this.drop(e,'coin',e.boss?10:1)
     if(e.boss||random()<.019)this.drop(e,'rock')
-    if(e.boss||this.kills%13===0)this.drop(e,e.boss&&this.bossIndex>0&&relics.some(k=>this.k(k)<3)?'relic':'chest')
+    if(e.elite){
+      this.drop(e,'chest')
+      this.effects.burst(e.x,y,e.z,0xffcf58,16)
+      this.notice('Elite defeated  ·  Treasure chest dropped')
+    }
     if(random()<.06)this.drop(e,'life')
     if(e.boss){
-      this.notice(this.nextBoss[1]+' defeated  ·  Treasure dropped')
+      const hasRelic=this.bossIndex>0&&relics.some(k=>this.k(k)<3)
+      if(hasRelic)this.drop(e,'relic')
+      this.notice(this.nextBoss[1]+' defeated'+(hasRelic?'  ·  Relic dropped':''))
       this.boss=undefined;this.due=this.elapsed+60;this.bossIndex++
       track('woods')
     }
@@ -325,13 +355,17 @@ export class Game{
     }
   }
   drop(e:Point,kind:Pickup['kind'],n=1){
-    const obj=kind==='chest'||kind==='relic'?chest():kind==='coin'?part('coin',0xffbe27,true):part('crystal',kind==='rock'?0xd086ff:kind==='life'?0xff534c:0x4be8ff,true)
-    if(kind==='relic'){obj.add(glow(0xa632ff,2.57));obj.scale.multiplyScalar(1.3)}
-    else if(kind!=='chest')obj.add(glow(kind==='coin'?0xffb31a:kind==='rock'?0xb860ff:kind==='life'?0xff3030:0x28dfff,.95))
-    const a=random()*TAU,r=kind==='xp'?.05:random()*.48+.46
-    const x=e.x+sin(a)*r,z=e.z+cos(a)*r
+    const obj=kind==='chest'?chest():kind==='relic'?relicGem():kind==='coin'?part('coin',0xffbe27,true):part('crystal',kind==='rock'?0xd086ff:kind==='life'?0xff534c:0x4be8ff,true)
+    if(kind!=='chest'&&kind!=='relic')obj.add(glow(kind==='coin'?0xffb31a:kind==='rock'?0xb860ff:kind==='life'?0xff3030:0x28dfff,.95))
+    const a=random()*TAU,r=kind==='chest'?0:kind==='xp'?.05:random()*.48+.46
+    // Charging creatures can die beyond the playable boundary.
+    const scale=kind==='chest'?45/max(45,hypot(e.x,e.z)):1
+    const x=e.x*scale+sin(a)*r,z=e.z*scale+cos(a)*r
     this.props.add(obj);this.drops.push({x,z,kind,obj,n,pull:false})
-    if(this.drops.length>245)this.drops.shift()!.obj.removeFromParent()
+    if(this.drops.length>245){
+      const i=this.drops.findIndex(d=>d.kind!=='chest'&&d.kind!=='relic')
+      this.drops.splice(max(0,i),1)[0].obj.removeFromParent()
+    }
   }
   collect(dt:number){
     const pulse=this.k('magnet')>0&&this.ready('magnet',max(2,11-this.k('magnet')))
@@ -674,6 +708,9 @@ export class Game{
     this.flashes=this.flashes.filter(f=>this.time-f.birth<.64)
     this.hp=min(this.maxHp,this.hp+dt*.25*level('spring'))
     if(!this.boss&&this.elapsed>=this.due)this.spawn(true,-this.yaw,8)
+    if(this.elapsed>=this.nextEliteAt&&!this.boss&&this.foes.length<38&&!this.foes.some(e=>e.elite&&e.hp>0)){
+      this.spawnElite()
+    }
     if(this.spawnIn<=0&&this.foes.length<38){
       this.spawn()
       this.spawnIn=max(.225,.78/(1+this.elapsed*.006))*(this.boss?1.52:1)

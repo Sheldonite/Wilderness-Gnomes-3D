@@ -173,6 +173,7 @@ export class UI{
       </section></div>
       <div class="clock"><b id="time"></b><span id="boss"></span><div class="bar life" id="bossBar"><i id="bossHP"></i></div></div>
       <div id="direction" hidden>${icon('enter')}</div>
+      <div id="elite" hidden>Elite<div class="bar"><i id="eliteHP"></i></div></div>
       <div class="treasury">${icon('coin')}<b id="gold"></b>${icon('gem')}<b id="rocks"></b> ${icon('sword')}<b id="kills"></b></div>
       <div id="dash">${button('dash',icon('wind')+'<span id="dashText">Dash</span> <kbd>Space</kbd>','secondary small')}</div>
       <div id="load">${icon(profile.weapon==='sword'?'sword':'spark')}${gear[profile.weapon][0]}</div>`
@@ -201,6 +202,18 @@ export class UI{
     }
     const label=(id:string,text:string|number)=>{const el=$(id);if(el.textContent!==String(text))el.textContent=String(text)}
     const projection=new T.Vector3()
+    const elite=g.foes.find(e=>e.elite&&e.hp>0)
+    const eliteTag=$('elite')
+    eliteTag.hidden=!elite
+    if(elite){
+      const v=projection.copy(elite.model.root.position)
+      v.y+=elite.radius*2.75
+      v.project(camera)
+      eliteTag.hidden=v.z>1||v.z<0||Math.abs(v.x)>1||Math.abs(v.y)>1
+      eliteTag.style.left=50*(1+v.x)+'%'
+      eliteTag.style.top=50*(1-v.y)+'%'
+      $('eliteHP').style.width=100*elite.hp/elite.max+'%'
+    }
     while(this.tagNodes.length<g.flashes.length){
       const tag=document.createElement('div')
       tag.className='damage'

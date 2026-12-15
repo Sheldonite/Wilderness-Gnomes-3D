@@ -80,6 +80,44 @@ try{
   await click('roll');await click('choose:1')
   await until(()=>wg.game.panel==='')
   assert.equal(await p.evaluate(()=>Object.keys(wg.game.skills).length),1)
+  await p.evaluate(()=>{
+    const g=wg.game
+    const elites=()=>g.foes.filter(e=>e.elite&&e.hp>0)
+    const chests=()=>g.drops.filter(d=>d.kind==='chest')
+    const defeat=e=>g.hit(e,1e6,0xffffff)
+    g.reset('run')
+    for(let i=0;i<26;i++)defeat(g.spawn()) // Cover both former 13-kill milestones.
+    if(chests().length)throw Error('Ordinary kill dropped a chest')
+    g.nextEliteAt=0
+    const chief=g.spawn(true)
+    g.tick(.025)
+    if(elites().length)throw Error('Elite spawned during a boss fight')
+    defeat(chief)
+    defeat(g.spawn(true))
+    if(chests().length||!g.drops.some(d=>d.kind==='relic'))throw Error('Expected a boss relic without a chest')
+
+    g.reset('run')
+    if(!(g.nextEliteAt>=45&&g.nextEliteAt<=55))throw Error('First elite timer did not reset')
+    g.elapsed=g.nextEliteAt-.04
+    g.tick(.025)
+    g.show('pause');g.tick(.1);g.show()
+    if(elites().length||g.elapsed>=g.nextEliteAt)throw Error('Elite timer ran early or while paused')
+    g.spawnIn=0;g.tick(.025)
+    const [elite]=elites()
+    if(!elite||elite.boss||chests().length)throw Error('Expected a live elite before any chest')
+    const arrived=g.elapsed,next=g.nextEliteAt
+    g.nextEliteAt=g.elapsed;g.spawnIn=0;g.tick(.025)
+    if(elites().length!==1)throw Error('Two simultaneous elites')
+    g.nextEliteAt=next
+    defeat(elite);defeat(elite)
+    if(chests().length!==1)throw Error('Expected one chest per defeated elite')
+    if(!(g.nextEliteAt>=arrived+90&&g.nextEliteAt<=g.elapsed+150))throw Error('Unexpected elite cooldown')
+    g.learn('power')
+    const [chest]=chests()
+    chest.x=g.p.x;chest.z=g.p.z;g.collect(.025)
+    if(chests().length||g.gold!==3||g.k('power')!==2)throw Error('Missing elite chest reward')
+  })
+  console.log('PASS  rare elite timing, exclusive chest drops, collection and boss relics')
   // Every hero / companion pair receives at least one natural upgrade and reaches a real defeat.
   const plays=await p.evaluate(()=>{
     const {ui,game:g}=wg

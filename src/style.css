@@ -94,6 +94,9 @@ kbd{font:700 .89rem var(--body);background:#faf2db18;border:1px solid #ead8aa75;
 .hint{position:relative}
 #direction{position:absolute;top:50%;left:50%;display:grid;place-items:center;color:#ffdc9a;background:#892914db;border:1px solid #f8c871;width:2.2rem;height:2.2rem;border-radius:50%;box-shadow:0 0 12px #2815109c}
 .damage{position:absolute;font:700 1.1rem var(--body);text-shadow:0 2px 2px #1a0e03,1px 0 2px #281708,-1px 0 2px #281708}
+#elite{position:absolute;transform:translate(-50%,-100%);width:5.4rem;text-align:center;color:#ffdc84;font:700 .8rem var(--title);letter-spacing:.12em;background:#231805de;border:1px solid #efb95c;border-radius:.3rem;padding:.14rem .32rem .28rem}
+#elite .bar{background:#613a19}
+#eliteHP{background:#ffd067}
 .marker{font-weight:700;font-size:.96em;padding:.35em .84em;text-align:center;transform:translate(-50%,-100%);color:#ffdd98;white-space:nowrap}
 .marker:after{content:"";position:absolute;width:.5em;height:.5em;background:var(--gold);transform:translateX(-50%) rotate(45deg);left:50%;bottom:-.32em}
 .marker small{display:block;color:#fff0d4;font-weight:500}

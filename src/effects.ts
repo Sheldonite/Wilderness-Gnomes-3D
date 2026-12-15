@@ -77,6 +77,16 @@ export function chest(){
  box.add(lock,shine);box.castShadow=true
  return box
 }
+export function relicGem(){
+ const relic=new T.Group()
+ const gem=part('crystal',0xba56ff,true)
+ gem.scale.set(1.36,2.12,1.36)
+ const halo=part('ring',0xffce68)
+ halo.scale.setScalar(.43)
+ halo.rotation.x=Math.PI/2
+ relic.add(gem,halo,glow(0xb143ff,2.36))
+ return relic
+}
 export function tinyFriend(which:string){
  const root=new T.Group(),body=new T.Group()
  if(which==='parcel'){
