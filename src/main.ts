@@ -83,7 +83,7 @@ function boot(){
   function draw(){
     stage.render(game.time,game.p,game.state,game.yaw,game.zoom)
     if(game.state==='market')game.market.update(game.time,stage.camera,game.p)
-    else game.forest.update(game.time,stage.camera,game.p,game.state==='title')
+    else game.forest.update(game.time,stage.camera,game.p,game.state==='title',profile.high)
     stage.draw()
     ui.update(stage.camera)
   }

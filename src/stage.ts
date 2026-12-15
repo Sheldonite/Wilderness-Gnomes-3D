@@ -95,7 +95,8 @@ export function makeStage(){
       size()
       fog.density=title?.031:market?.019:.023
       fog.color.setHex(market?0xf2dfc6:title?0xf5d698:0xb2c7b2)
-      sky.setHex(market?0xa7d3ed:0xffedc2)
+      if(market)sky.setHex(0xa7d3ed)
+      else sky.copy(fog.color)
       sun.intensity=market?2.56:3.25
       fill.intensity=market?1.1:.57
       skylight.intensity=market?1.36:.92

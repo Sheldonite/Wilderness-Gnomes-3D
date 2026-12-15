@@ -8,6 +8,8 @@ Choose one of four wanderers and see how long you and your companion can survive
 
 Pick a wanderer and enter the woods. Your starting arm attacks automatically. Collect blue crystals to gain levels, dodge red attack markers and pick up treasure before it gets left behind. The Squirrel Chief arrives after one minute. Survive each fight to start the next countdown.
 
+The woods extend in every direction. Only nearby areas stay loaded. Each area uses a fixed seed and its coordinates, so you can retrace the same trails, trees, rocks and bridges even after a reload. Exploring farther adds nothing to your save file. Each run still starts at the clearing with fresh enemies and loot.
+
 Scouts charge along red lanes. Step sideways when the arrows appear. Acorn barrages mark your position and the path ahead, so cut to one side or dash through the danger. Bosses attack faster below half health. Enemy strength rises with time and your level.
 
 Only **elite creatures** drop treasure chests. Look for a gold ring and an Elite health bar. The first elite appears 45–55 seconds into a run. Later appearances are 90–150 seconds apart and wait for any active boss or elite to clear. Each defeated elite drops one chest with 3 gold and an ability rank when available. Boss relics appear as purple gems in gold rings.

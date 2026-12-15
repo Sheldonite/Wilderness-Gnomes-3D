@@ -1,8 +1,10 @@
 import * as T from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { flora } from './flora'
+import { bridgeX, ground, makeWorld, path, randomAt, river, riverZ, size } from './world'
+export { bridgeX, foot, ground, river, wet } from './world'
 
-const {sin,cos,abs,hypot,max,min,PI}=Math, TAU=2*PI
+const {sin,cos,abs,max,min,PI}=Math, TAU=2*PI
 const V=T.Vector3, smooth=T.MathUtils.smoothstep
 const maps=new Map<string,T.Texture>()
 function texture(id:string, channel='Diffuse', flip=true){
@@ -17,41 +19,57 @@ function texture(id:string, channel='Diffuse', flip=true){
   }
   return maps.get(path)!
 }
-export const river=(x:number)=> -13+sin(x*PI/12)*1.55
-export const bridgeX=(x:number)=>Math.round(x/24)*24
-export const wet=(x:number,z:number)=>abs(z-river(x))<1.58 && abs(x-bridgeX(x))>1.5
-function path(x:number,z:number){
-  return min(abs(x-1.4*sin(z*.23)*sin((z+13)*.09)-.45), abs(z-4*sin(x*.12)-5)*1.16,
-    abs(abs(x)-24+sin((z+13)*.26)*1.2)*1.45,abs(z+29-2.4*cos(.2*x))*1.3)
+
+const segments=32,step=size/segments,stride=segments+3
+const heights=new Float32Array(stride*stride)
+// At maximum zoom the corners of an ultrawide view reach past the streamed
+// ground. Fade to the background by camera distance, including at those angles.
+function horizon(source:string){
+  return source.replace('#include <fog_fragment>',`
+    #include <fog_fragment>
+    #ifdef USE_FOG
+      float haze=smoothstep(30.*30.,38.*38.,dot(vViewPosition,vViewPosition));
+      gl_FragColor.rgb=mix(gl_FragColor.rgb,fogColor,haze);
+    #endif
+  `)
 }
-export function ground(x:number,z:number){
-  const d=abs(z-river(x)), l=hypot(x,z)
-  const h=(.45*sin(.19*x)*sin(.25*z)+.32*sin(x*.36+z*.15)+.14*sin(z*.5-x*.11)
-    +.042*sin(x*1.2+z*.8)*cos(z*1.8))*smooth(l,1.5,9)
-  return h*smooth(d,2.3,6) - .87*(1-smooth(d,.84,2.45))
-    + smooth(l+sin(x*.4)*1.5+sin(z*.3)*1.8,45,66)*(7+2*sin(z*.3+x*.14))
-}
-export function foot(x:number,z:number){
-  const h=ground(x,z)
-  if(abs(z+13)<3.12 && abs(x-bridgeX(x))<1.57)return max(h,.095+.19*cos((z+13)*.5))
-  return max(h,-.62)
+function terrain(mat:T.Material){
+  const geo=new T.PlaneGeometry(size,size,segments,segments).rotateX(-PI/2)
+  const count=geo.attributes.position.count
+  geo.setAttribute('color',new T.BufferAttribute(new Float32Array(count*3),3))
+  geo.setAttribute('grass',new T.BufferAttribute(new Float32Array(count),1))
+  for(const a of Object.values(geo.attributes))if(a instanceof T.BufferAttribute)a.setUsage(T.DynamicDrawUsage)
+  const mesh=new T.Mesh(geo,mat)
+  mesh.name='terrain'
+  mesh.frustumCulled=false // The streaming pass tests a tighter, flat box.
+  mesh.receiveShadow=true
+  return mesh
 }
 
-function terrain(){
-  const mesh=new T.PlaneGeometry(152,152,400,400).rotateX(-PI/2)
-  const pos=mesh.attributes.position, tint=[], blend=[]
-  for(let i=0;i<pos.count;i++){
-    const x=pos.getX(i),z=pos.getZ(i),y=ground(x,z)
-    pos.setY(i,y)
+function sculpt(geo:T.PlaneGeometry,x0:number,z0:number){
+  // Sample one extra vertex on all sides for identical normals on shared edges.
+  for(let j=0;j<stride;j++)for(let i=0;i<stride;i++){
+    heights[j*stride+i]=ground(x0-size/2+(i-1)*step,z0-size/2+(j-1)*step)
+  }
+  const {position,normal,color,grass,uv}=geo.attributes
+  for(let j=0,k=0;j<=segments;j++)for(let i=0;i<=segments;i++,k++){
+    const x=x0+position.getX(k),z=z0+position.getZ(k)
+    const h=(j+1)*stride+i+1,y=heights[h]
+    position.setY(k,y)
+    const nx=heights[h-1]-heights[h+1],nz=heights[h-stride]-heights[h+stride]
+    const inv=1/Math.sqrt(nx*nx+4*step*step+nz*nz)
+    normal.setXYZ(k,nx*inv,2*step*inv,nz*inv)
+    uv.setXY(k,(x+76)/152,(76-z)/152)
     const blotch=sin(x*.42+cos(z*.41))*cos(z*.76+x*.18)
     const p=path(x,z)+.35*blotch+.16*sin(x*2+z*4)
-    blend.push(smooth(p,.65,2.35)*smooth(y,-.52,-.36))
+    grass.setX(k,smooth(p,.65,2.35)*smooth(y,-.52,-.36))
     const shade=(.74+.13*blotch+.09*sin(x*1.03)*cos(z*1.6))*(.56+.44*smooth(y,-.51,0))
-    tint.push(shade*1.14,shade*1.09,shade*.88)
+    color.setXYZ(k,shade*1.14,shade*1.09,shade*.88)
   }
-  mesh.setAttribute('color',new T.Float32BufferAttribute(tint,3))
-  mesh.setAttribute('grass',new T.Float32BufferAttribute(blend,1))
-  mesh.computeVertexNormals()
+  for(const a of Object.values(geo.attributes))a.needsUpdate=true
+}
+
+function terrainMaterial(){
   const soil=texture('forest_floor'), normal=texture('forest_floor','nor_gl')
   soil.repeat.set(42,42);normal.repeat.set(42,42)
   const mat=new T.MeshStandardMaterial({map:soil,normalMap:normal,normalScale:new T.Vector2(.75,.75),roughness:.95,vertexColors:true})
@@ -60,7 +78,13 @@ function terrain(){
   mat.onBeforeCompile=s=>{
     Object.assign(s.uniforms,{meadow:{value:meadow},meadowN:{value:meadowN},loam:{value:loam},loamN:{value:loamN}})
     s.vertexShader='attribute float grass; varying float g;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n g=grass;')
-    s.fragmentShader='uniform sampler2D meadow,meadowN,loam,loamN; varying float g;\n'+s.fragmentShader
+    // Fade the shadow at the moving shadow camera's border.
+    s.fragmentShader='uniform sampler2D meadow,meadowN,loam,loamN; varying float g;\n'+horizon(s.fragmentShader)
+      .replace('#include <shadowmap_pars_fragment>',T.ShaderChunk.shadowmap_pars_fragment.replace(
+        'return mix( 1.0, shadow, shadowIntensity );',`
+          vec2 border=abs(shadowCoord.xy-.5);
+          return mix(1.,shadow,shadowIntensity*(1.-smoothstep(.39,.50,max(border.x,border.y))));
+        `))
       .replace('#include <map_fragment>',`
        vec2 t = vMapUv*1.37;
        float f=clamp(g*1.55+texture2D(loam,vMapUv*.63).r*.84-.57,0.,1.);
@@ -69,9 +93,7 @@ function terrain(){
       `).replace('#include <normal_fragment_maps>',T.ShaderChunk.normal_fragment_maps.replace(
         'texture2D( normalMap, vNormalMapUv )','mix(texture2D(normalMap,vNormalMapUv),mix(texture2D(meadowN,t),texture2D(loamN,vMapUv*.72),a),f)'))
   }
-  const floor=new T.Mesh(mesh,mat)
-  floor.receiveShadow=true
-  return floor
+  return mat
 }
 function naturalModel(id:string){
   const [p,n,uv,idx]=flora[id].map(s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0)).buffer)
@@ -85,29 +107,71 @@ function naturalModel(id:string){
     normalMap:stone?texture(id,'nor_gl',false):null,
     side:stone?T.FrontSide:T.DoubleSide,alphaTest:stone?0:.44,alphaMap:stone?null:texture(id,'Alpha',false)})
   if(!stone)mat.color.setRGB(1.32,1.45,.98)
+  mat.onBeforeCompile=s=>{s.fragmentShader=horizon(s.fragmentShader)}
   return {geo,mat}
 }
 
+// Reuse the same GPU buffers as tiles leave the neighborhood. A small margin
+// keeps direction changes cheap and lets us prefetch one new tile per frame.
+function stream<Tile extends {root:T.Object3D}>(parent:T.Group,radius:number,
+    create:()=>Tile,fill:(tile:Tile,cx:number,cz:number)=>void){
+  const active=new Map<string,Tile>(),pool:Tile[]=[]
+  const pending:{key:string;cx:number;cz:number;d2:number}[]=[]
+  let lastX=Infinity,lastZ=Infinity
+  function move(p:T.Vector3){
+    if((p.x-lastX)**2+(p.z-lastZ)**2>=4){
+      lastX=p.x;lastZ=p.z
+      pending.length=0
+      for(const [key,tile] of active){
+        const {x,z}=tile.root.position
+        if((x-p.x)**2+(z-p.z)**2>(radius+10)**2){
+          tile.root.removeFromParent()
+          active.delete(key);pool.push(tile)
+        }
+      }
+      const reach=radius+7
+      for(let cz=Math.ceil((p.z-reach)/size);cz*size<=p.z+reach;cz++){
+        for(let cx=Math.ceil((p.x-reach)/size);cx*size<=p.x+reach;cx++){
+          const d2=(p.x-cx*size)**2+(p.z-cz*size)**2
+          if(d2>reach*reach)continue
+          const key=cx+','+cz
+          if(!active.has(key))pending.push({key,cx,cz,d2})
+        }
+      }
+      pending.sort((a,b)=>b.d2-a.d2)
+    }
+    // Immediately cover the visible area on startup, resets or large jumps.
+    while(pending.length){
+      const {key,cx,cz,d2}=pending.pop()!
+      const tile=pool.pop()??create()
+      tile.root.position.set(cx*size,0,cz*size)
+      fill(tile,cx,cz)
+      parent.add(tile.root);active.set(key,tile)
+      if(d2>(radius+2)**2)break
+    }
+  }
+  return {move,active}
+}
+
 export function makeForest(){
-  const root=new T.Group(), obstructions:{x:number;z:number;r:number}[]=[]
+  const root=new T.Group(),world=makeWorld(),floorMat=terrainMaterial()
   let seed=5831
   function rand(){seed=(Math.imul(1664525,seed)+1013904223)>>>0;return seed/4294967296}
   const range=(a:number,b:number)=>a+(b-a)*rand()
-  root.add(terrain())
   const cursor=new T.Object3D()
   const bark=new T.MeshStandardMaterial({map:texture('bark_brown_02'),normalMap:texture('bark_brown_02','nor_gl'),vertexColors:true,roughness:.96})
   const leaf=new T.MeshStandardMaterial({map:texture('tree_small_02','leaves_diff'),
     alphaMap:texture('tree_small_02','leaves_alpha'),alphaTest:.42,vertexColors:true,
     side:T.DoubleSide, roughness:.86,emissive:0x182006})
-  const treeSet:{x:number;z:number;r:number;obj:T.Group}[]=[]
   const frame={value:0}, playing={value:0}
   bark.onBeforeCompile=s=>{
     s.uniforms.playing=playing
-    s.fragmentShader='uniform float playing;\n'+s.fragmentShader.replace('void main() {','void main() { if(playing>.5 && length(vViewPosition)<5.2) discard;')
+    s.fragmentShader='uniform float playing;\n'+horizon(s.fragmentShader).replace('void main() {','void main() { if(playing>.5 && length(vViewPosition)<5.2) discard;')
   }
   function sway(material:T.Material,amount:number){
     material.onBeforeCompile=s=>{
       s.uniforms.frame=frame
+      s.fragmentShader=horizon(s.fragmentShader)
       if(material===leaf){
         s.uniforms.playing=playing
         s.fragmentShader='uniform float playing;\n'+s.fragmentShader.replace('void main() {','void main() { if(playing>.5 && length(vViewPosition)<10.4) discard;')
@@ -198,41 +262,8 @@ export function makeForest(){
     return [buffer(pt,uv,col,ix),buffer(lp,lu,lc,li)]
   }
   const oaks=[oak(0),oak(1),oak(2)]
-  function tree(x:number,z:number,scale:number){
-    const obj=new T.Group(), [trunk,leaves]=oaks[Math.floor(rand()*3)]
-    const wood=new T.Mesh(trunk,bark), crown=new T.Mesh(leaves,leaf)
-    wood.castShadow=wood.receiveShadow=crown.receiveShadow=true
-    crown.castShadow=treeSet.length%4===1
-    obj.add(wood,crown);obj.position.set(x,ground(x,z)-.09,z)
-    obj.rotation.y=TAU*rand();obj.scale.set(scale,scale*range(.8,1.25),scale)
-    obj.updateMatrix();obj.matrixAutoUpdate=false
-    root.add(obj)
-    const o={x,z,r:.77*scale}
-    treeSet.push({...o,obj});obstructions.push(o)
-  }
-  tree(3.05,-1.48,1.29);tree(-2.94,-.97,.83)
-  tree(4.25,-5,.77);tree(-3.7,-6.8,1.1);tree(6.2,2,.71)
-  for(let n=0;n<1440;n++){
-    const x=range(-68,68),z=range(-68,68),d=hypot(x,z)
-    if(d<7||d>68||abs(z-river(x))<2.76||path(x,z)<2.85)continue
-    const s=range(.52,1.32)
-    if(treeSet.some(t=>hypot(t.x-x,t.z-z)<(d<46?4.8:2.95)+s))continue
-    tree(x,z,s)
-  }
-
-  // Terrain detail is batched in cells so distant and hidden undergrowth costs no draws.
   const rock=naturalModel('rock_moss_set_01'),fern=naturalModel('fern_02'),flower=naturalModel('flower_gazania'),tuft=naturalModel('grass_medium_02')
   type Model={geo:T.BufferGeometry;mat:T.Material}
-  type Placement={matrix:T.Matrix4;color:T.Color}
-  const cells=new Map<Model,Map<string,Placement[]>>()
-  const detail:{x:number;z:number;far:number;mesh:T.InstancedMesh}[]=[]
-  function place(model:Model,x:number,z:number,s:number,y=ground(x,z)-.025,tint=0xffffff,ys=1){
-    if(!cells.has(model))cells.set(model,new Map())
-    const cell=cells.get(model)!, key=[Math.floor(x/10),Math.floor(z/10)].join(',')
-    if(!cell.has(key))cell.set(key,[])
-    cursor.position.set(x,y,z);cursor.rotation.set(0,TAU*rand(),0);cursor.scale.set(s,s*ys,s);cursor.updateMatrix()
-    cell.get(key)!.push({matrix:cursor.matrix.clone(),color:new T.Color(tint)})
-  }
   const blades:number[]=[], shades:number[]=[],norms:number[]=[]
   for(let k=0;k<21;k++){
     const a=rand()*TAU,x=range(-.29,.29),z=range(-.29,.29),dx=cos(a),dz=sin(a),w=range(.007,.024),h=range(.11,.34)
@@ -265,74 +296,103 @@ export function makeForest(){
     return {geo:mergeGeometries(parts),mat:new T.MeshStandardMaterial({vertexColors:true})}
   }
   const mushroom=mushrooms()
-  for(let n=0;n<79000;n++){
-    const x=range(-52,52),z=range(-52,52),p=path(x,z)
-    if(p<range(.64,2.4)||ground(x,z)<-.34&&abs(z-river(x))<2.7)continue
-    const s=range(.64,1.4)*(.87+.22*cos(z*.86+x)*sin(z))
-    place(grass,x,z,s,ground(x,z)-.045,rand()<.6?0xc5d697:0xf3e697)
-    if(n%79===0)place(fern,x,z,range(1,2.8))
-    if(n%58===0)place(tuft,x,z,range(.94,2.26))
-    if(n%210===0)for(let j=0;j<5;j++)place(flower,x+range(-.57,.57),z+range(-.57,.57),range(.32,.88))
-    if(n%398===0)for(let j=0;j<3;j++)place(mushroom,x+range(-.32,.32),z+range(-.32,.32),range(.42,1.18))
-    if(n%560===0){
-      const r=range(.32,1.37)
-      place(rock,x,z,r)
-      if(r>.67)obstructions.push({x,z,r:r*.8})
-    }
-  }
-  for(const sign of [-1,1])for(let j=0;j<38;j++){
-    const x=sign*range(1.13,3.3),z=range(-4.5,2)
-    if(j<12)place(fern,x,z,range(1,2.75))
-    else place(flower,x,z,range(.36,.74))
-  }
-  place(rock,2.13,-.36,1.05);place(rock,-1.92,-1.1,.95)
-  place(mushroom,1.19,.35,1.32);place(mushroom,.99,.48,.82);place(mushroom,1.31,.65,.53)
-  for(let n=0;n<230;n++){
-    const x=range(1.1,3)*(n%2?1:-1),z=range(-2.4,1.7)
-    place(grass,x,z,range(.58,1.24))
-    if(n%4===0)place(fern,x,z,range(1.18,2.29))
-  }
-  place(fern,1.49,.18,1.15)
-  for(let n=0;n<290;n++){
-    const x=range(-54,54),z=river(x)+(rand()<.5?-1:1)*range(1.22,2.3)
-    if(abs(x-bridgeX(x))>1.62)place(rock,x,z,range(.09,.59))
-  }
-  for(const [model,batches] of cells){
-    for(const [k,items] of batches){
-      const mesh=new T.InstancedMesh(model.geo,model.mat,items.length)
-      mesh.receiveShadow=true;mesh.castShadow=model===rock||model===fern||model===mushroom
-      items.forEach(({matrix,color},i)=>{mesh.setMatrixAt(i,matrix);mesh.setColorAt(i,color)})
-      const [cx,cz]=k.split(',').map(Number)
-      root.add(mesh);detail.push({x:cx*10+5,z:cz*10+5,far:model===tuft?14:model===rock?28:model===grass?26:20,mesh})
-    }
-  }
 
+  // Each species has a fixed upper bound, including the hand-planted camp.
+  const specs=[
+    [grass,1080,26],[fern,100,20],[tuft,18,14],
+    [flower,80,20],[mushroom,12,20],[rock,36,30]
+  ] as const
+  const tint=new T.Color()
+  function makeDetail(){
+    const root=new T.Group()
+    const batches=new Map<Model,T.InstancedMesh>()
+    for(const [model,capacity] of specs){
+      const mesh=new T.InstancedMesh(model.geo,model.mat,capacity)
+      mesh.receiveShadow=true;mesh.castShadow=model===rock||model===fern||model===mushroom
+      mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
+      mesh.boundingSphere=new T.Sphere(new V(),11)
+      root.add(mesh);batches.set(model,mesh)
+    }
+    return {root,batches,blades:0}
+  }
+  const detail=stream(root,30,makeDetail,(tile,cx,cz)=>{
+    const {root,batches}=tile
+    const {x:x0,z:z0}=root.position
+    const rand=randomAt(cx,cz,3),range=(a:number,b:number)=>a+(b-a)*rand()
+    for(const mesh of batches.values())mesh.count=0
+    function place(model:Model,x:number,z:number,s:number,y=ground(x,z)-.025,color=0xffffff){
+      const mesh=batches.get(model)!
+      cursor.position.set(x-x0,y,z-z0);cursor.rotation.set(0,TAU*rand(),0)
+      cursor.scale.setScalar(s);cursor.updateMatrix()
+      mesh.setMatrixAt(mesh.count,cursor.matrix)
+      if(model===grass)mesh.setColorAt(mesh.count,tint.setHex(color))
+      mesh.count++
+    }
+    for(let n=1;n<=850;n++){
+      const x=x0+size*(rand()-.5),z=z0+size*(rand()-.5)
+      if(path(x,z)<range(.64,2.4))continue
+      const y=ground(x,z)
+      if(y<-.34&&abs(z-river(x,z))<2.7)continue
+      const s=range(.64,1.4)*(.87+.22*cos(z*.86+x)*sin(z))
+      place(grass,x,z,s,y-.045,rand()<.6?0xc5d697:0xf3e697)
+      if(n%64===0)place(fern,x,z,range(1,2.8))
+      if(n%48===0)place(tuft,x,z,range(.94,2.26))
+      if(n%170===0)for(let j=0;j<5;j++)place(flower,x+range(-.57,.57),z+range(-.57,.57),range(.32,.88))
+      if(n%320===0)for(let j=0;j<3;j++)place(mushroom,x+range(-.32,.32),z+range(-.32,.32),range(.42,1.18))
+    }
+    for(const o of world.at(cx,cz).rocks)place(rock,o.x,o.z,o.r/.8)
+    if(cx===0&&cz===0){
+      for(const sign of [-1,1])for(let j=0;j<38;j++){
+        const x=sign*range(1.13,3.3),z=range(-4.5,2)
+        if(j<12)place(fern,x,z,range(1,2.75))
+        else place(flower,x,z,range(.36,.74))
+      }
+      place(rock,2.13,-.36,1.05);place(rock,-1.92,-1.1,.95)
+      place(mushroom,1.19,.35,1.32);place(mushroom,.99,.48,.82);place(mushroom,1.31,.65,.53)
+      for(let n=0;n<230;n++){
+        const x=range(1.1,3)*(n%2?1:-1),z=range(-2.4,1.7)
+        place(grass,x,z,range(.58,1.24))
+        if(n%4===0)place(fern,x,z,range(1.18,2.29))
+      }
+      place(fern,1.49,.18,1.15)
+    }
+    if(abs(z0-riverZ(z0))<size/2)for(let n=0;n<32;n++){
+      const x=x0+size*(rand()-.5),z=river(x,z0)+(rand()<.5?-1:1)*range(1.22,2.3)
+      if(abs(x-bridgeX(x))>1.62)place(rock,x,z,range(.09,.59))
+    }
+    tile.blades=batches.get(grass)!.count
+    for(const mesh of batches.values()){
+      mesh.instanceMatrix.needsUpdate=true
+      if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true
+    }
+  })
   const waterMat=new T.MeshStandardMaterial({color:0x338c8c,roughness:.24,transparent:true,opacity:.74,emissive:0x123833})
   waterMat.onBeforeCompile=s=>{
     s.uniforms.frame=frame
     s.uniforms.ripples={value:texture('forest_floor','nor_gl')}
-    s.vertexShader='varying vec2 at;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n at=position.xz;')
-    s.fragmentShader='uniform float frame; uniform sampler2D ripples; varying vec2 at;\n'+s.fragmentShader.replace('#include <normal_fragment_maps>',`
+    s.vertexShader='varying vec2 at;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n at=vec2(position.x+modelMatrix[3].x,position.z);')
+    s.fragmentShader='uniform float frame; uniform sampler2D ripples; varying vec2 at;\n'+horizon(s.fragmentShader).replace('#include <normal_fragment_maps>',`
       vec2 p=at*vec2(.039,.15);
       vec2 a=texture2D(ripples,p+vec2(-.039,.012)*frame).xy-.5;
       vec2 b=texture2D(ripples,p*2.4-vec2(.043,.014)*frame+.052*a).xy-.5;
       vec2 n=a+.61*b;
       normal=normalize(normal+vec3(n.x*.55,n.y*.76,0.));
       float sheen=pow(1.-abs(dot(normal,normalize(vViewPosition))),2.);
-      float edge=abs(at.y-1.55*sin(at.x*.261799));
+      float edge=abs(at.y-1.55*sin(at.x*.261799388));
+      if(edge>2.25)discard;
       float ripple=smoothstep(.31,.49,n.y)*.63+smoothstep(1.43,1.86,edge+n.x*.6)*.34;
       diffuseColor.rgb+=vec3(.44,.58,.74)*sheen+.42*ripple+n.y*.11;
     `)
   }
-  const water=new T.Mesh(new T.PlaneGeometry(126,9).rotateX(-PI/2),waterMat)
-  water.position.set(0,-.338,-13);water.receiveShadow=true;root.add(water)
+  const waterGeo=new T.PlaneGeometry(size,8).rotateX(-PI/2)
   const boards=new T.TextureLoader().load('./market/rough_wood_diff_1k.jpg')
   boards.colorSpace=T.SRGBColorSpace;boards.anisotropy=4
   const timber=new T.MeshStandardMaterial({color:0xe4b786,map:boards,roughness:.88})
+  timber.onBeforeCompile=s=>{s.fragmentShader=horizon(s.fragmentShader)}
   const bridgeParts:T.BufferGeometry[]=[]
-  for(const cx of [-24,0,24]){
+  {
     const boxes=(x:number,y:number,z:number,w:number,h:number,d:number,rx=0)=>{
-      const g=new T.BoxGeometry(w,h,d).rotateX(rx).translate(cx+x,y,z-13)
+      const g=new T.BoxGeometry(w,h,d).rotateX(rx).translate(x,y,z)
       const uv=g.attributes.uv
       const row=.45+.38*sin(z*21.83)
       for(let k=0;k<uv.count;k++)uv.setXY(k,uv.getX(k)*.94,row+uv.getY(k)*.095)
@@ -348,8 +408,35 @@ export function makeForest(){
       boxes(i*1.48,.58,0,.08,.1,6.02)
     }
   }
-  const bridges=new T.Mesh(mergeGeometries(bridgeParts),timber)
-  bridges.receiveShadow=bridges.castShadow=true;root.add(bridges)
+  const bridgeGeo=mergeGeometries(bridgeParts)
+
+  type Tree={x:number;z:number;r:number;obj:T.Group}
+  const land=stream(root,46,()=>({root:new T.Group(),floor:terrain(floorMat),trees:[] as Tree[]}),({root,floor,trees},cx,cz)=>{
+    const {x:x0,z:z0}=root.position
+    root.clear();trees.length=0;root.add(floor)
+    sculpt(floor.geometry,x0,z0)
+    const dz=riverZ(z0)-z0
+    if(abs(dz)<size/2){
+      const water=new T.Mesh(waterGeo,waterMat)
+      water.position.set(0,-.338,dz);water.receiveShadow=true;root.add(water)
+      if(x0===bridgeX(x0)){
+        const bridge=new T.Mesh(bridgeGeo,timber)
+        bridge.position.z=dz;bridge.receiveShadow=bridge.castShadow=true;root.add(bridge)
+      }
+    }
+    const rand=randomAt(cx,cz,4)
+    for(const {x,z,r} of world.at(cx,cz).trees){
+      const obj=new T.Group(),[trunk,leaves]=oaks[Math.floor(rand()*oaks.length)]
+      const wood=new T.Mesh(trunk,bark),crown=new T.Mesh(leaves,leaf)
+      wood.castShadow=wood.receiveShadow=crown.receiveShadow=true
+      crown.castShadow=rand()<.25
+      obj.add(wood,crown);obj.position.set(x-x0,ground(x,z)-.09,z-z0)
+      const scale=r/.77
+      obj.rotation.y=TAU*rand();obj.scale.set(scale,scale*(.8+.45*rand()),scale)
+      obj.updateMatrix();obj.matrixAutoUpdate=false
+      root.add(obj);trees.push({x,z,r,obj})
+    }
+  })
 
   // Tiny suspended pollen in the sunlit clearing.
   const particles=[],colors=[]
@@ -363,22 +450,41 @@ export function makeForest(){
   motes.setAttribute('color',new T.Float32BufferAttribute(colors,3))
   const dust=new T.Points(motes,new T.PointsMaterial({size:.019,vertexColors:true,transparent:true,opacity:.84,depthWrite:false,blending:T.AdditiveBlending}))
   root.add(dust)
-  const line=new V()
-  function update(t:number,camera:T.Camera,p:T.Vector3,title:boolean){
+  const line=new V(),frustum=new T.Frustum(),view=new T.Matrix4(),bounds=new T.Box3()
+  function inView({x,z}:T.Vector3,margin:number,height:number){
+    const half=size/2+margin
+    bounds.min.set(x-half,-1,z-half);bounds.max.set(x+half,height,z+half)
+    return frustum.intersectsBox(bounds)
+  }
+  function update(t:number,camera:T.Camera,p:T.Vector3,title:boolean,high=true){
     frame.value=t;playing.value=title?0:1;dust.position.set(p.x+sin(t*.43),.28*sin(t*.32),p.z+.74*sin(t*.19))
     dust.rotation.y=t*.031
     const c=camera.position;line.subVectors(c,p)
     const dd=line.x**2+line.z**2
-    for(const item of detail){
-      item.mesh.visible=(item.x-p.x)**2+(item.z-p.z)**2<item.far**2
+    land.move(p);detail.move(p)
+    frustum.setFromProjectionMatrix(view.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
+    for(const {root,batches,blades} of detail.active.values()){
+      const d2=(root.position.x-p.x)**2+(root.position.z-p.z)**2
+      root.visible=d2<30**2&&inView(root.position,2.5,3)
+      if(root.visible)for(const [model,,far] of specs){
+        const mesh=batches.get(model)!
+        if(model===grass){
+          const density=title?1:high?1-.8*smooth(d2,100,26**2):.5*(1-smooth(d2,64,21**2))
+          mesh.count=Math.floor(blades*density)
+        }
+        mesh.visible=mesh.count>0&&d2<far**2
+      }
     }
-    for(const {x,z,r,obj} of treeSet){
-      const dx=x-p.x,dz=z-p.z,d2=dx*dx+dz*dz
-      const u=(dx*line.x+dz*line.z)/dd
-      const blocks=!title&&u>.01&&u<1.24&&hypot(dx-line.x*u,dz-line.z*u)<r+1.03
-      obj.visible=!blocks&&d2<(title?42:35)**2
-      obj.children[1].visible=(title||d2>4**2)&&d2<(title?33:27)**2
+    for(const {root,floor,trees} of land.active.values()){
+      floor.visible=inView(root.position,0,1)
+      for(const {x,z,r,obj} of trees){
+        const dx=x-p.x,dz=z-p.z,d2=dx*dx+dz*dz
+        const u=(dx*line.x+dz*line.z)/dd
+        const blocks=!title&&u>.01&&u<1.24&&(dx-line.x*u)**2+(dz-line.z*u)**2<(r+1.03)**2
+        obj.visible=!blocks&&d2<(title?42:35)**2
+        obj.children[1].visible=(title||d2>4**2)&&d2<(title?33:27)**2
+      }
     }
   }
-  return {root,obstructions,update}
+  return {root,pushOut:world.pushOut,update}
 }

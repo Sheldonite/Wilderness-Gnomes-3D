@@ -166,7 +166,8 @@ export class Game{
     return [(x*c+z*s)/d,(z*c-x*s)/d]
   }
   pushOut(p:Point,r:number){
-    for(const o of this.state==='market'?this.market.obstacles:this.forest.obstructions){
+    if(this.state!=='market')return this.forest.pushOut(p,r)
+    for(const o of this.market.obstacles){
       const dx=p.x-o.x,dz=p.z-o.z,rr=r+o.r
       if(abs(dx)>rr||abs(dz)>rr)continue
       const d=hypot(dx,dz)
@@ -190,11 +191,7 @@ export class Game{
       this.pushOut(p,.34)
       if(market){
         p.x=T.MathUtils.clamp(p.x,-9,9);p.z=T.MathUtils.clamp(p.z,-10.8,8)
-      }else{
-        const d=hypot(p.x,p.z)
-        if(d>45){p.x*=45/d;p.z*=45/d}
-        p.y=foot(p.x,p.z)
-      }
+      }else p.y=foot(p.x,p.z)
       turn(this.hero.root,atan2(x,z),dt)
       if(this.dash>0||profile.trail&&this.ready('trail',.062))this.effects.burst(p.x,p.y+.1,p.z,this.dash?0x88ecff:pick([0xffe89f,0xf791ef,0xbfb8ff]),this.dash?3:1)
     }
@@ -264,8 +261,7 @@ export class Game{
     const [hp,speed,damage,rad]=stats[species]
     const model=makeCreature(id)
     const p=this.p
-    let x=p.x+sin(a)*r,z=p.z-cos(a)*r
-    if(hypot(x,z)>46){x=p.x-sin(a)*r;z=p.z+cos(a)*r}
+    const x=p.x+sin(a)*r,z=p.z-cos(a)*r
     const scaled=enemyStats(hp,speed,damage,this.elapsed,this.lvl,boss?this.bossIndex:undefined)
     const radius=boss?1:rad
     const base=shadow(radius*3.05)
@@ -390,9 +386,7 @@ export class Game{
     const obj=kind==='chest'?chest():kind==='relic'?relicGem():kind==='coin'?part('coin',0xffbe27,true):part('crystal',kind==='rock'?0xd086ff:kind==='life'?0xff534c:0x4be8ff,true)
     if(kind!=='chest'&&kind!=='relic')obj.add(glow(kind==='coin'?0xffb31a:kind==='rock'?0xb860ff:kind==='life'?0xff3030:0x28dfff,.95))
     const a=random()*TAU,r=kind==='chest'?0:kind==='xp'?.05:random()*.48+.46
-    // Charging creatures can die beyond the playable boundary.
-    const scale=kind==='chest'?45/max(45,hypot(e.x,e.z)):1
-    const x=e.x*scale+sin(a)*r,z=e.z*scale+cos(a)*r
+    const x=e.x+sin(a)*r,z=e.z+cos(a)*r
     this.props.add(obj);this.drops.push({x,z,kind,obj,n,pull:false})
     if(this.drops.length>245){
       const i=this.drops.findIndex(d=>d.kind!=='chest'&&d.kind!=='relic')
@@ -400,11 +394,20 @@ export class Game{
     }
   }
   collect(dt:number){
-    const pulse=this.k('magnet')>0&&this.ready('magnet',max(2,11-this.k('magnet')))
+    const p=this.p,magnet=this.k('magnet')
+    const pulseReach=magnet&&this.ready('magnet',max(2,11-magnet))?11+magnet*2:0
     const reach=3.05*(profile.hero==='hailey'?1.35:1)*(1+.2*level('stone'))
-    this.drops=this.drops.filter(d=>{
-      const distance=dist(this.p,d)
-      if(distance<(d.kind==='relic'?5.8:d.kind==='chest'?1.44:reach)||pulse&&distance<11+this.k('magnet')*2)d.pull=true
+    let kept=0
+    for(const d of this.drops){
+      const dx=p.x-d.x,dz=p.z-d.z,d2=dx*dx+dz*dz
+      // Keep distant loot for backtracking, outside the scene and all magnet ranges.
+      if(!d.pull&&d2>36**2){
+        if(d.obj.parent)d.obj.removeFromParent()
+        this.drops[kept++]=d
+        continue
+      }
+      const distance=Math.sqrt(d2)
+      if(distance<(d.kind==='relic'?5.8:d.kind==='chest'?1.44:reach)||distance<pulseReach)d.pull=true
       if(distance<.69){
         d.obj.removeFromParent()
         switch(d.kind){
@@ -428,15 +431,17 @@ export class Game{
             tone('buy')
           }
         }
-        return false
+        continue
       }
+      if(!d.obj.parent)this.props.add(d.obj)
       if(d.pull){
-        const f=min(1,dt*14/distance);d.x+=(this.p.x-d.x)*f;d.z+=(this.p.z-d.z)*f
+        const f=min(1,dt*14/distance);d.x+=dx*f;d.z+=dz*f
       }
       d.obj.position.set(d.x,foot(d.x,d.z)+.39+sin(d.x+this.time*3)*.073,d.z)
       d.obj.rotation.y+=dt*(d.kind==='chest'?.52:2.65)
-      return true
-    })
+      this.drops[kept++]=d
+    }
+    this.drops.length=kept
   }
   available(){
     return learners.filter(k=>{
@@ -491,8 +496,17 @@ export class Game{
       const dx=p.x-e.x,dz=p.z-e.z,d=hypot(dx,dz)||.001
       e.flinch=max(0,e.flinch-dt*5);e.atk=max(0,e.atk-dt/.35);e.slow=max(0,e.slow-dt)
       e.timer-=dt
-      if(d>34&&!e.boss){
-        e.model.root.removeFromParent();e.shadow.removeFromParent();e.mark?.removeFromParent();e.hp=0;continue
+      if(d>34){
+        e.mark?.removeFromParent()
+        if(e.boss){
+          // Recover a stranded boss along the same bearing, keeping health and phase.
+          e.mark=undefined;e.charge=e.windup=0
+          e.x=p.x-dx/d*24;e.z=p.z-dz/d*24
+          this.pushOut(e,e.radius)
+        }else{
+          e.model.root.removeFromParent();e.shadow.removeFromParent();e.hp=0
+        }
+        continue
       }
       const rolling=e.id==='armadillo'||e.id==='buck'||e.id==='scout'||e.fly
       if((e.boss||rolling||e.elite)&&e.timer<0&&e.charge<=0&&d<12){
@@ -561,7 +575,9 @@ export class Game{
           }
         }
       }else{
-        let v=e.speed*(e.boss&&d>6?1.43:1)*(e.slow>0?(e.boss?.72:.41):1)*(1-e.flinch*((e.boss||e.elite)?.14:.44))
+        // Outside attack range, bosses pick up speed so an endless sprint can't strand them.
+        const chase=e.boss&&d>6?min(13,e.speed*1.43+max(0,d-12)*1.3):e.speed
+        let v=chase*(e.slow>0?(e.boss?.72:.41):1)*(1-e.flinch*((e.boss||e.elite)?.14:.44))
         if(d<e.radius+.15)v=0
         const w=sin(this.time*2+e.seed)*min(d*.14,.43)
         const lead=(e.boss||e.elite||e.seed<9)?min(3.4,max(0,d-1)*.64):0
