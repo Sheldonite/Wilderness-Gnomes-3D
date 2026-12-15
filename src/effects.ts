@@ -62,9 +62,7 @@ const geo={
   box:new T.BoxGeometry(.65,.46,.49),band:new T.BoxGeometry(.079,.497,.508),
   robe:new T.CylinderGeometry(.091,.232,.345,14),head:new T.SphereGeometry(.213,16,12),shoe:new T.SphereGeometry(.068,10,7),
   lock:new T.BoxGeometry(.18,.18,.09),briar:new T.ConeGeometry(.079,.64,6),
-  arc:new T.TorusGeometry(.33,.055,6,12,Math.PI*1.06).rotateX(-Math.PI/2),
-  cap:new T.SphereGeometry(.185,10,8,0,Math.PI*2,0,Math.PI*.54),
-  stem:new T.CylinderGeometry(.042,.07,.26,7)
+  arc:new T.TorusGeometry(.33,.055,6,12,Math.PI*1.06).rotateX(-Math.PI/2)
 }
 const mats=new Map<string,T.Material>()
 export function part(key:keyof typeof geo,color:number,lit=false){

@@ -330,6 +330,32 @@ try{
   })
   assert.deepEqual(bosses,['chief','oven','stag','kingFrankie','king','siltbeak','market',''])
   console.log('PASS  upgrade, reroll, six boss fights, relic, and lethal boss hazard')
+  await p.evaluate(async()=>{
+    const {ground,river,waterLevel}=await import('/src/world.ts')
+    const g=wg.game
+    g.reset('run')
+    g.learn('spore')
+    const [inside,outside]=g.foes
+    for(const e of [inside,outside]){
+      e.x=e.radius+(e===inside?1.17:1.19);e.z=0;e.hp=1000
+    }
+    const step=()=>{g.time+=.025;g.abilities(.025)}
+    g.speed=1;step();g.speed=0
+    const first=g.patches[0].obj
+    for(let i=0;i<130;i++)step()
+    if(Math.abs(1000-inside.hp-7*17*g.power)>.001||outside.hp!==1000)throw Error('Spore damage or reach changed')
+    if(first.parent||g.patches.length)throw Error('Expired spore patch still active')
+
+    // Reuse the same visual on low dry ground and then over water after reset.
+    g.p.set(-7,0,7);g.speed=1;step()
+    if(g.patches[0].obj!==first||first.position.y!==ground(-7,7))throw Error('Floating or unrecycled spore patch')
+    g.reset('run')
+    if(first.parent)throw Error('Spore patch carried over between runs')
+    g.p.set(-6,0,river(-6));g.learn('spore');g.speed=1;step()
+    if(g.patches[0].obj!==first||first.position.y!==waterLevel)throw Error('Submerged or unrecycled spore patch')
+    g.reset('market')
+  })
+  console.log('PASS  Spore Trail damage, reach, terrain placement and reuse')
   if(existsSync('Play Wilderness Gnomes.html')){
     await p.context().setOffline(true)
     await p.goto(pathToFileURL('Play Wilderness Gnomes.html').href)

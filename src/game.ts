@@ -6,6 +6,7 @@ import {catPace} from './creatures/cats'
 import {heroes,bosses,profile,gear,skills,type Skill,level,save,touch} from './data'
 import {foot,wet,makeForest} from './forest'
 import {makeMarket} from './market'
+import {SporePatch} from './spores'
 import {part,glow,chest,relicGem,chargeLane,shadow,Effects,tone,track,tinyFriend} from './effects'
 
 const {min,max,abs,cos,sin,atan2,hypot,random,PI}=Math
@@ -60,6 +61,7 @@ export class Game{
   offers:Skill[]=[];queue=0;relicQueue=0;decision=0
   flashes:{position:T.Vector3;value:number;birth:number}[]=[]
   foes:Enemy[]=[];pets:Ally[]=[];drops:Pickup[]=[];shots:Shot[]=[];patches:Patch[]=[]
+  private spores:SporePatch[]=[]
   lastCast:Record<string,number>={}
   orbits:T.Object3D[]=[]
   boss?:Enemy;bossIndex=0;due=60;spawnIn=0;shootIn=0;buff=0;barrier=0
@@ -742,7 +744,16 @@ export class Game{
     })
   }
   patch(type:Patch['type'],at:Point,r:number,ttl:number,power:number,fallingAcorn=false){
-    const c=type==='spore'?0xdc65ff:type==='snare'?0x8bed61:type==='acorn'?0xffc836:0xff371c
+    if(type==='spore'){
+      // Expiration and reset both detach the patch, freeing its buffers for reuse.
+      let obj=this.spores.find(s=>!s.parent)
+      if(!obj)this.spores.push(obj=new SporePatch())
+      obj.plant(at.x,at.z,r,ttl)
+      this.props.add(obj)
+      this.patches.push({x:at.x,z:at.z,obj,type,r,ttl,tick:0,power})
+      return
+    }
+    const c=type==='snare'?0x8bed61:type==='acorn'?0xffc836:0xff371c
     const obj=new T.Group()
     for(const key of ['disk','ring'] as const){const m=part(key,c);m.scale.setScalar(r);obj.add(m)}
     if(type==='danger'){
@@ -757,10 +768,6 @@ export class Game{
       if(fallingAcorn)falling.add(glow(0xff5121,.51))
       falling.position.y=ttl*(fallingAcorn?6:12)
       obj.add(falling)
-    }
-    if(type==='spore'){
-      const cap=part('cap',c,true),stem=part('stem',0xfff4be,true)
-      cap.position.y=.22;stem.position.y=.11;obj.add(cap,stem)
     }
     if(type==='snare')for(let j=0;j<12;j++){
       const b=part('briar',0x76b43a,true)
@@ -816,10 +823,11 @@ export class Game{
         }else if(a.type==='acorn')this.area(a,a.r,a.power,0xffb62c)
         a.obj.removeFromParent();return false
       }
+      if(a.obj instanceof SporePatch)a.obj.animate(a.ttl)
       if((a.type==='snare'||a.type==='spore')&&a.tick<=0){
         for(const e of this.foes)if(dist(a,e)<a.r+e.radius){
           if(a.type==='snare')e.slow=.73
-          this.hit(e,a.power,0xa9eb52)
+          this.hit(e,a.power,a.type==='spore'?0xe39bff:0xa9eb52)
         }
         a.tick=.47
       }

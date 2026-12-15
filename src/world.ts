@@ -10,6 +10,7 @@ export function randomAt(x:number,z:number,layer:number){
   return ()=>((state=(imul(1664525,state)+1013904223)>>>0)/4294967296)
 }
 
+export const waterLevel=-.338
 export const riverZ=(z:number)=>round((z+13)/72)*72-13
 export const river=(x:number,z=0)=>riverZ(z)+sin(x*PI/12)*1.55
 export const bridgeX=(x:number)=>round(x/24)*24
@@ -31,10 +32,18 @@ export function ground(x:number,z:number){
   const clearing=x*x+z*z<81?smooth(Math.sqrt(x*x+z*z),1.5,9):1
   return h*clearing*smooth(d,2.3,6)-.87*(1-smooth(d,.84,2.45))
 }
-export function foot(x:number,z:number){
+function terrainHeight(x:number,z:number){
   const h=ground(x,z),dz=z-riverZ(z)
   if(abs(dz)<3.12 && abs(x-bridgeX(x))<1.57)return max(h,.095+.19*cos(dz*.5))
-  return max(h,-.62)
+  return h
+}
+export function foot(x:number,z:number){
+  return max(terrainHeight(x,z),-.62)
+}
+// Ground effects rest on the visible surface, even where actors wade.
+export function surface(x:number,z:number){
+  const h=terrainHeight(x,z)
+  return abs(z-river(x,z))<2.25?max(h,waterLevel):h
 }
 
 type Point={x:number;z:number}

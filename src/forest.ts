@@ -2,7 +2,7 @@ import * as T from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { touch } from './data'
 import { flora } from './flora'
-import { bridgeX, ground, makeWorld, path, randomAt, river, riverZ, size } from './world'
+import { bridgeX, ground, makeWorld, path, randomAt, river, riverZ, size, waterLevel } from './world'
 export { bridgeX, foot, ground, river, wet } from './world'
 
 const {sin,cos,abs,max,min,PI}=Math, TAU=2*PI
@@ -422,7 +422,7 @@ export function makeForest(){
     const dz=riverZ(z0)-z0
     if(abs(dz)<size/2){
       const water=new T.Mesh(waterGeo,waterMat)
-      water.position.set(0,-.338,dz);water.receiveShadow=true;root.add(water)
+      water.position.set(0,waterLevel,dz);water.receiveShadow=true;root.add(water)
       if(x0===bridgeX(x0)){
         const bridge=new T.Mesh(bridgeGeo,timber)
         bridge.position.z=dz;bridge.receiveShadow=bridge.castShadow=true;root.add(bridge)
