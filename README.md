@@ -57,6 +57,8 @@ Use Node.js 22.12 or newer. Run `npm ci`, then `npm run dev` for local developme
 
 Run `npm test` with Chrome installed for the gameplay, persistence, market, offline and iPhone touch checks. The tests create their own temporary browser profile. Run `node tests/balance.mjs 3` to compare three seeded runs per wanderer with different movement strategies and gear.
 
+Run `node tests/first-boss.mjs` for 100 automated fresh starts with the Spell Charm, five movement strategies and no purchases. It records surviving the Squirrel Chief’s arrival and defeating it separately in `artifacts/first-boss.csv`. Each simulation stops at death, victory or 180 active seconds. Use `node tests/first-boss.mjs second-batch 25` for a separate set of seeds. The bots read game state directly, so use the keyboard and touch tests to check controls.
+
 The terrain maps, market textures, music, portraits, and selected mesh data are included. [Credits](CREDITS.md) lists their sources.
 
 For offline play, open **Play Wilderness Gnomes.html** after building. Keep it in the same location and browser profile to retain your local save. The offline copy and the website have separate saves.

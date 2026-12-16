@@ -19,20 +19,28 @@ export class UI{
   home=$('home');hud=$('hud');panel=$('panel');tools=$('tools');labels=$('labels');prompt=$('prompt')
   revision=-1;lastPrompt='';tagNodes:HTMLDivElement[]=[]
   constructor(readonly g:Game,readonly quality:(high:boolean)=>void){
-    // Secondary touches don't always produce a click. Act on contact while
-    // steering, and always dash immediately instead of waiting for release.
+    const actionButton=(target:EventTarget|null)=>target instanceof Element?target.closest<HTMLButtonElement>('button[data-action]'):null
+    let secondary:HTMLButtonElement|null=null
     document.addEventListener('pointerdown',e=>{
-      if(!g.walking||e.button!==0)return
-      const act=(e.target as Element).closest<HTMLButtonElement>('[data-action]')?.dataset.action
-      if((touch&&act==='dash')||(!e.isPrimary&&(act==='settings'||act==='use'))){
+      secondary=null
+      if(touch&&g.walking&&e.button===0&&actionButton(e.target)?.dataset.action==='dash'){
         e.preventDefault()
-        this.action(act)
+        this.action('dash')
       }
     })
+    // A second thumb may never generate a click. Touch implicitly captures
+    // the original target, so also check where the thumb actually lifted.
+    document.addEventListener('pointerup',e=>{
+      if(e.pointerType!=='touch'||e.isPrimary)return
+      const btn=actionButton(e.target)
+      secondary=btn
+      if(!btn||btn.disabled||btn.dataset.action==='dash'||this.revision!==g.changes)return
+      if(btn===actionButton(document.elementFromPoint(e.clientX,e.clientY)))this.action(btn.dataset.action!)
+    })
     document.addEventListener('click',e=>{
-      const btn=(e.target as Element).closest<HTMLButtonElement>('[data-action]')
-      if(!btn)return
-      if(touch&&btn.dataset.action==='dash'&&e.detail)return
+      const btn=actionButton(e.target)
+      if(!btn||btn.disabled)return
+      if(e.detail&&(btn===secondary||touch&&btn.dataset.action==='dash'))return
       btn.blur()
       this.action(btn.dataset.action!)
     })

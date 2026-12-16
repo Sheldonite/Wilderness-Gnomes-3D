@@ -122,6 +122,24 @@ try{
   await p.keyboard.press('Escape')
   assert.equal(await p.evaluate(()=>wg.game.panel),'pause')
   await p.keyboard.press('Escape')
+  // Real keydown/keyup events, including a release during a modal. An OS
+  // repeat is not a new key press, so movement must not depend on one.
+  await p.evaluate(()=>wg.game.reset('run'))
+  await p.keyboard.down('w')
+  await until(()=>wg.game.p.z<-.2)
+  for(const mode of ['upgrade','pause']){
+    if(mode==='upgrade')await p.evaluate(()=>{const g=wg.game;g.drop(g.p,'xp',g.next)})
+    else await p.keyboard.press('Escape')
+    await p.waitForFunction(panel=>wg.game.panel===panel,mode,{timeout:4000})
+    const z=await p.evaluate(()=>wg.game.p.z)
+    await p.keyboard.press(mode==='upgrade'?'1':'Escape')
+    await p.waitForFunction(z=>!wg.game.panel&&wg.game.p.z<z-.2,z,{timeout:4000})
+  }
+  await p.keyboard.press('Escape')
+  await p.keyboard.up('w')
+  await p.keyboard.press('Escape')
+  assert.equal(await p.evaluate(()=>wg.game.keys.has('KeyW')),false)
+  console.log('PASS  held movement survives upgrades and pause, keyup while paused stops it')
   // Force lethal contact on the same frame as a queued level-up, with loot.
   const death=await p.evaluate(()=>{
     const g=wg.game
@@ -353,9 +371,78 @@ try{
     if(first.parent)throw Error('Spore patch carried over between runs')
     g.p.set(-6,0,river(-6));g.learn('spore');g.speed=1;step()
     if(g.patches[0].obj!==first||first.position.y!==waterLevel)throw Error('Submerged or unrecycled spore patch')
+    g.reset('run')
+    g.foes.length=0
+    g.p.set(-5,0,river(-5))
+    const scout=Object.assign(g.spawn(false,0,4,'scout'),{x:-9,z:river(-9),timer:0})
+    g.enemies(.025)
+    const lane=scout.mark
+    if(!lane||lane.renderOrder<=0||lane.children.some(m=>m.position.y<=waterLevel))
+      throw Error('Submerged charge lane')
+    g.barrage()
+    const warning=g.patches[0].obj
+    if(warning.position.y<=waterLevel||warning.renderOrder<=0)throw Error('Submerged impact warning')
     g.reset('market')
   })
-  console.log('PASS  Spore Trail damage, reach, terrain placement and reuse')
+  console.log('PASS  Spore Trail damage, reach, reuse and visible river warnings')
+  await p.evaluate(async()=>{
+    const {profile}=await import('/src/data.ts')
+    const {MAX_WILD}=await import('/src/difficulty.ts')
+    const g=wg.game
+    profile.hero='sheldon';profile.weapon='spell'
+    g.reset('run')
+    g.p.set(45,0,-9)
+    g.drop(g.p,'xp',g.next)
+    g.collect(.025)
+    const bird=g.pets[1]
+    if(!bird||Math.hypot(bird.x-g.p.x,bird.z-g.p.z)>1.5)throw Error('Companion left at the origin')
+
+    profile.hero='ron'
+    g.reset('run')
+    g.foes.length=0
+    const foe=g.spawn(false,0,8,'brown')
+    g.learn('ribbon');g.learn('flurry')
+    g.abilities(.025)
+    if(g.lastCast.ribbon||g.lastCast.flurry)throw Error('Bard attacks fired out of range')
+    Object.assign(foe,{hp:1000,x:0,z:-2})
+    g.abilities(.025)
+    if(!g.lastCast.ribbon||g.lastCast.flurry||foe.hp!==948)throw Error('Flurry ignored Ribbon knockback')
+    foe.z=-2
+    g.abilities(.025)
+    if(!g.lastCast.flurry||foe.hp!==916)throw Error('Missing in-range Flurry')
+
+    for(const weapon of ['spell','lantern','crossbow','boomerang']){
+      profile.weapon=weapon
+      g.reset('run')
+      g.foes.length=0
+      const a=g.spawn(false,0,3,'brown'),b=g.spawn(false,Math.PI,4,'brown')
+      g.fire(.025)
+      const shot=g.shots[0],direction=shot.dz
+      if(shot.target!==a)throw Error('Incorrect initial target')
+      g.hit(a,1000,0xffffff)
+      g.fire(.025)
+      if(weapon==='spell'||weapon==='lantern'){
+        if(shot.target!==b||shot.dz<=0||shot.left!==0)throw Error('Failed to recover a lost target')
+        b.z=50;g.enemies(.025);g.fire(.025)
+        if(g.shots.length||shot.obj.parent)throw Error('Homing shot chasing a despawned foe')
+      }else if(shot.dz!==direction||!shot.obj.parent)throw Error('Non-homing shot changed course')
+    }
+    profile.weapon='spell'
+    for(const index of [0,1]){
+      g.reset('run')
+      g.bossIndex=index
+      const boss=g.spawn(true,0,5)
+      while(g.foes.length<MAX_WILD-1)g.spawn(false,0,15,'brown')
+      boss.hp=boss.max*.4;boss.timer=0;boss.move=1
+      g.enemies(.025)
+      if(g.foes.length!==MAX_WILD)throw Error('Summons did not respect remaining space')
+      boss.timer=boss.charge=boss.windup=0;boss.move=3
+      g.enemies(.025)
+      if(g.foes.length!==MAX_WILD)throw Error('Summons exceeded the crowd cap')
+    }
+    g.reset('market')
+  })
+  console.log('PASS  companion spawn, bard range, lost targets, projectile paths and boss summon cap')
   if(existsSync('Play Wilderness Gnomes.html')){
     await p.context().setOffline(true)
     await p.goto(pathToFileURL('Play Wilderness Gnomes.html').href)

@@ -238,11 +238,25 @@ export function makeForest(){
     const tilt=range(-1.2,1.2)
     const trunk=[new V(0,-.6,0),new V(0,.36,0),new V(.1,1.25,-.1),new V(.17,3.3,.1),
       new V(tilt*.5,5.6,.32),new V(tilt,8,0),new V(tilt+.54,10.8,.5),new V(tilt-.2,13,-.2)]
-    limb(trunk,[1.26,.87,.68,.53,.49,.38,.24,.08],14)
+    const sides=14
+    limb(trunk,[1.26,.87,.68,.53,.49,.38,.24,.08],sides)
+    const rootIndex=ix.length,rootOffset=pt.length
     for(let k=0;k<8;k++){
       const a=k*.785+rand()*.32,dx=cos(a),dz=sin(a),d=range(1.5,2.42)
       limb([new V(.33*dx,1.3,.33*dz),new V(.69*dx,.38,.69*dz),new V(dx*1.19,.06,1.19*dz),new V(dx*d,-.13,dz*d+.3),new V(dx*(d+.5),-.35,dz*d+.36)],[.27,.41,.27,.15,.03],7)
     }
+    // When the tree obstructs the camera, show its own roots and the bottom
+    // two trunk segments. Give the cut face a separate normal and planar UVs.
+    const cut=.5,low=pt.slice()
+    for(let i=1;i<low.length;i+=3)low[i]=min(i<rootOffset?cut:.26,low[i])
+    const lowUV=uv.slice(),lowCol=col.slice(),lowIx=ix.slice(0,2*sides*6).concat(ix.slice(rootIndex))
+    const rim=2*(sides+1),cap=low.length/3
+    for(let i=0;i<sides;i++){
+      const j=3*(rim+i),x=low[j],z=low[j+2]
+      low.push(x,cut,z);lowUV.push(x*.54,z*.54);lowCol.push(2.1,1.68,1.29)
+      if(i>1)lowIx.push(cap,cap+i,cap+i-1)
+    }
+    const stump=buffer(low,lowUV,lowCol,lowIx).scale(.86,1,.86)
     for(let j=0;j<15;j++){
       const a=j*2.4+rand(),k=3+Math.floor(j/4), b=trunk[k].clone().lerp(trunk[k+1],(j%4)/4)
       const d=range(2.25,4.85),dx=cos(a)*d,dz=sin(a)*d,y=range(1.05,3.25)
@@ -262,7 +276,7 @@ export function makeForest(){
       else g.computeVertexNormals()
       return g
     }
-    return [buffer(pt,uv,col,ix),buffer(lp,lu,lc,li)]
+    return {trunk:buffer(pt,uv,col,ix),leaves:buffer(lp,lu,lc,li),stump}
   }
   const oaks=[oak(0),oak(1),oak(2)]
   const rock=naturalModel('rock_moss_set_01'),fern=naturalModel('fern_02'),flower=naturalModel('flower_gazania'),tuft=naturalModel('grass_medium_02')
@@ -414,7 +428,7 @@ export function makeForest(){
   }
   const bridgeGeo=mergeGeometries(bridgeParts)
 
-  type Tree={x:number;z:number;r:number;obj:T.Group}
+  type Tree={x:number;z:number;r:number;obj:T.Group;model:typeof oaks[number];wood:T.Mesh;crown:T.Mesh}
   const land=stream(root,46,()=>({root:new T.Group(),floor:terrain(floorMat),trees:[] as Tree[]}),({root,floor,trees},cx,cz)=>{
     const {x:x0,z:z0}=root.position
     root.clear();trees.length=0;root.add(floor)
@@ -430,15 +444,15 @@ export function makeForest(){
     }
     const rand=randomAt(cx,cz,4)
     for(const {x,z,r} of world.at(cx,cz).trees){
-      const obj=new T.Group(),[trunk,leaves]=oaks[Math.floor(rand()*oaks.length)]
-      const wood=new T.Mesh(trunk,bark),crown=new T.Mesh(leaves,leaf)
+      const obj=new T.Group(),model=oaks[Math.floor(rand()*oaks.length)]
+      const wood=new T.Mesh(model.trunk,bark),crown=new T.Mesh(model.leaves,leaf)
       wood.castShadow=wood.receiveShadow=crown.receiveShadow=true
       crown.castShadow=rand()<.25
       obj.add(wood,crown);obj.position.set(x-x0,ground(x,z)-.09,z-z0)
       const scale=r/.77
       obj.rotation.y=TAU*rand();obj.scale.set(scale,scale*(.8+.45*rand()),scale)
       obj.updateMatrix();obj.matrixAutoUpdate=false
-      root.add(obj);trees.push({x,z,r,obj})
+      root.add(obj);trees.push({x,z,r,obj,model,wood,crown})
     }
   })
 
@@ -486,12 +500,15 @@ export function makeForest(){
     }
     for(const {root,floor,trees} of land.active.values()){
       floor.visible=inView(root.position,0,1)
-      for(const {x,z,r,obj} of trees){
+      for(const {x,z,r,obj,model,wood,crown} of trees){
         const dx=x-p.x,dz=z-p.z,d2=dx*dx+dz*dz
         const u=(dx*line.x+dz*line.z)/dd
         const blocks=!title&&u>.01&&u<1.24&&(dx-line.x*u)**2+(dz-line.z*u)**2<(r+1.03)**2
-        obj.visible=!blocks&&d2<(title?42:35)**2
-        obj.children[1].visible=(title||d2>4**2)&&d2<(title?33:27)**2
+        obj.visible=d2<(title?42:35)**2
+        wood.geometry=blocks?model.stump:model.trunk
+        // Keep the cut above the grass but below the player's knees on every oak.
+        wood.scale.y=blocks?.73/obj.scale.y:1
+        crown.visible=!blocks&&(title||d2>4**2)&&d2<(title?33:27)**2
       }
     }
   }

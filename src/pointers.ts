@@ -26,7 +26,8 @@ export function bindPointers(canvas:HTMLCanvasElement,game:Game){
     canvas.setPointerCapture(e.pointerId)
   })
   canvas.addEventListener('pointermove',e=>{
-    if(!game.walking)return
+    // An existing thumb can change direction while choosing an upgrade.
+    // New contacts belong to the overlay. Don't accumulate camera movement.
     if(movement?.pointerId===e.pointerId){
       const x=e.clientX-movement.clientX,z=e.clientY-movement.clientY
       const distance=Math.hypot(x,z),scale=Math.min(1,32/(distance||1))
@@ -34,6 +35,7 @@ export function bindPointers(canvas:HTMLCanvasElement,game:Game){
       game.stick.z=distance<7?0:z
       thumb.style.transform='translate('+x*scale+'px,'+z*scale+'px)'
     }else if(view?.pointerId===e.pointerId){
+      if(!game.walking){view=e;return}
       const dx=e.clientX-view.clientX,dy=e.clientY-view.clientY
       if(!axis){
         if(Math.hypot(dx,dy)<5)return

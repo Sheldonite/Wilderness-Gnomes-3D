@@ -24,6 +24,11 @@ try {
   // and lift independently while the first thumb is still steering.
   const session = await page.context().newCDPSession(page)
   const touch = (type, point) => session.send('Input.dispatchTouchEvent', { type, touchPoints: point ? [point] : [] })
+  const secondTap = async selector => {
+    const point = await center(selector, 2)
+    await touch('touchStart', point)
+    await touch('touchEnd', point)
+  }
   async function checkButtons(selector, insets = {}) {
     const buttons = page.locator(selector)
     await buttons.first().waitFor()
@@ -75,19 +80,43 @@ try {
     await touch('touchEnd', dash)
     await page.waitForFunction(() => wg.game.dashCD > 0)
     assert.ok(await page.evaluate(() => wg.game.stick.z < 0))
-    await touch('touchCancel')
-    await page.waitForFunction(() => !wg.game.stick.x && !wg.game.stick.z)
 
+    // Level up while steering. Rotate the held thumb while the simulation
+    // is frozen, then reroll and select with the other thumb.
     await page.evaluate(() => {
       const g = wg.game
       g.gold = 10
-      g.queue = 1
+      g.queue = g.rerolls = 2
       g.roll()
     })
     await checkButtons('.card')
-    await tap('roll')
+    const paused = await page.evaluate(() => wg.game.elapsed)
+    assert.ok(await page.evaluate(() => wg.game.stick.z < 0))
+    await touch('touchMove', { ...move, x: move.x + 44 })
+    await page.waitForFunction(() => wg.game.stick.x > 0 && !wg.game.stick.z)
+    await secondTap('button[data-action="roll"]')
+    await page.waitForFunction(() => wg.game.rerolls === 1 && wg.ui.revision === wg.game.changes)
+    // Some browsers also send a compatibility click on second-finger lift.
+    await page.evaluate(() => {
+      document.addEventListener('pointerup', e => {
+        e.target.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }))
+      }, { once: true })
+    })
+    await secondTap('.card[data-action="choose:1"]')
+    await page.waitForFunction(() => wg.game.queue === 1 && wg.ui.revision === wg.game.changes)
+    assert.equal(await page.evaluate(() => wg.game.elapsed), paused)
+    await secondTap('.card[data-action="choose:0"]')
+    await page.waitForFunction(t => !wg.game.panel && wg.game.elapsed > t, paused)
+    assert.ok(await page.evaluate(() => wg.game.stick.x > 0 && !wg.game.stick.z))
+
+    // Releasing during a later upgrade must also stay released on resume.
+    await page.evaluate(() => { wg.game.queue = 1; wg.game.roll() })
+    await page.waitForSelector('.card')
+    await touch('touchCancel')
+    await page.waitForFunction(() => !wg.game.stick.x && !wg.game.stick.z)
     await tap('choose:1')
     await page.waitForFunction(() => !wg.game.panel && Object.keys(wg.game.skills).length > 0)
+    assert.ok(await page.evaluate(() => !wg.game.stick.x && !wg.game.stick.z))
     await tap('settings')
     await page.waitForSelector('.pause')
     await page.locator('.pause .primary').tap()

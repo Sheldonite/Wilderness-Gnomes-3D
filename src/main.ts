@@ -25,6 +25,7 @@ function boot(){
   const game=new Game(stage.scene)
   const ui=new UI(game,stage.quality)
   const canvas=stage.renderer.domElement
+  const movementKeys=new Set(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowLeft','ArrowDown','ArrowRight','KeyQ','KeyE'])
   const keydown=(e:KeyboardEvent)=>{
     if(e.ctrlKey||e.altKey||e.metaKey)return
     if(e.code==='Space'||e.code.startsWith('Arrow'))e.preventDefault()
@@ -36,6 +37,9 @@ function boot(){
       ui.action(game.panel?'close':'settings');return
     }
     const digit=Number(e.key)-1
+    // Panels freeze the simulation. Keep tracking movement until keyup so
+    // the next tick uses the direction still held when play resumes.
+    if(game.state!=='title'&&movementKeys.has(e.code))game.keys.add(e.code)
     if(game.panel){
       if(game.panel==='upgrade'){
         if(digit>=0&&digit<3)ui.action('choose:'+digit)
@@ -52,7 +56,6 @@ function boot(){
     }
     if(e.code==='KeyF')ui.action('use')
     if(e.code==='Space')game.evade()
-    game.keys.add(e.code)
   }
   window.addEventListener('keydown',keydown)
   window.addEventListener('keyup',e=>game.keys.delete(e.code))
@@ -70,7 +73,7 @@ function boot(){
   canvas.addEventListener('webglcontextrestored',()=>{redraw=true})
   function draw(){
     redraw=false
-    if(game.panel||state!==game.state)release()
+    if(state!==game.state)release()
     state=game.state
     stage.render(game.time,game.p,game.state,game.yaw,game.zoom)
     if(game.state==='market')game.market.update(game.time,stage.camera,game.p)

@@ -4,7 +4,8 @@ import {makeWanderer,type HeroId} from './wanderers'
 import {makeCreature,type CreatureId} from './creatures'
 import {catPace} from './creatures/cats'
 import {heroes,bosses,profile,gear,skills,type Skill,level,save,touch} from './data'
-import {foot,wet,makeForest} from './forest'
+import {makeForest} from './forest'
+import {foot,wet,surface} from './world'
 import {makeMarket} from './market'
 import {SporePatch} from './spores'
 import {part,glow,chest,relicGem,chargeLane,shadow,Effects,tone,track,tinyFriend} from './effects'
@@ -25,7 +26,7 @@ type Ally=Point&{model:Actor;cd:number;target?:Enemy;impactYaw?:number;attack:nu
 export type State='title'|'run'|'market'
 export type Panel='pause'|'options'|'shop'|'upgrade'|'gear'|''
 const dist=(a:Point,b:Point)=>hypot(a.x-b.x,a.z-b.z)
-const chaseSpeed=16, strikeTime=.35
+const chaseSpeed=16, strikeTime=.35, retargetRange=6
 // Horizontal clearance between the chest and the target's near side when
 // each cat's paw reaches full extension, measured on the animated models.
 const pawReach=(midnight:boolean)=>midnight?.56:.50
@@ -85,13 +86,14 @@ export class Game{
   k(key:Skill){return this.skills[key]||0}
   notice(text:string,duration=2.8){this.message=text;this.messageTime=duration}
   show(panel:Panel=''){
-    this.panel=panel;this.keys.clear();this.stick.x=this.stick.z=0
+    this.panel=panel
     this.changes++
   }
   select(id:HeroId){
     profile.hero=id;save();this.reset('title')
   }
   reset(state:State){
+    this.keys.clear();this.stick.x=this.stick.z=0
     this.state=state;this.show()
     this.forest.root.visible=state!=='market'
     this.market.root.visible=state==='market'
@@ -154,7 +156,7 @@ export class Game{
       if(profile.hero==='sheldon')model.root.scale.multiplyScalar(.53)
       if(profile.hero==='ron')model.root.scale.multiplyScalar(.8)
     }
-    const x=this.state==='title'?(profile.hero==='ron'?.81:profile.hero==='sheldon'?.79:.723):-1.13
+    const x=this.state==='title'?(profile.hero==='ron'?.81:profile.hero==='sheldon'?.79:.723):this.p.x-1.13
     const pet={x,z:this.p.z+.24,model,floor,cd:.3+this.pets.length*.23,attack:0,hits:new Set<Enemy>()}
     model.root.traverse(o=>o.layers.enable(1))
     this.actors.add(model.root,floor);this.pets.push(pet)
@@ -370,6 +372,12 @@ export class Game{
     this.hurt=.32;tone('hit')
     this.effects.burst(p.x,p.y+.61,p.z,0xfb6738,11)
   }
+  private removeFoe(e:Enemy){
+    e.model.root.removeFromParent();e.shadow.removeFromParent();e.mark?.removeFromParent()
+    // A companion or another bolt can remove a target mid-flight. Release the
+    // lock immediately so shots never circle an empty spot or a despawned foe.
+    for(const shot of this.shots)if(shot.target===e)shot.target=undefined
+  }
   hit(e:Enemy,n:number,color:number){
     if(e.hp<=0)return
     if(e.id==='kingFrankie')n*=e.charge>0||e.timer>2.6?1.3:.72
@@ -382,7 +390,7 @@ export class Game{
     this.effects.burst(e.x,y,e.z,color,e.hp<=0?12:4)
     if(e.hp>0)return
     this.kills++;tone('pop')
-    e.model.root.removeFromParent();e.shadow.removeFromParent();e.mark?.removeFromParent()
+    this.removeFoe(e)
     this.drop(e,'xp',e.boss?85:stats[e.id as keyof typeof stats][4])
     if(e.boss||this.kills%3===0)this.drop(e,'coin',e.boss?10:1)
     if(e.boss||random()<.019)this.drop(e,'rock')
@@ -524,14 +532,14 @@ export class Game{
       e.flinch=max(0,e.flinch-dt*5);e.atk=max(0,e.atk-dt/.35);e.slow=max(0,e.slow-dt)
       e.timer-=dt
       if(d>34){
-        e.mark?.removeFromParent()
         if(e.boss){
           // Recover a stranded boss along the same bearing, keeping health and phase.
+          e.mark?.removeFromParent()
           e.mark=undefined;e.charge=e.windup=0
           e.x=p.x-dx/d*24;e.z=p.z-dz/d*24
           this.pushOut(e,e.radius)
         }else{
-          e.model.root.removeFromParent();e.shadow.removeFromParent();e.hp=0
+          e.hp=0;this.removeFoe(e)
         }
         continue
       }
@@ -555,7 +563,7 @@ export class Game{
               {x:p.x+(ring?3.55*dx:(j-1)*2.9*cos(angle)),z:p.z+(ring?3.55*dz:(1-j)*2.9*sin(angle))}
             this.patch('danger',spot,ring?1.92:2.12,1.24+j*.1,26)
           }
-          if(hot)this.spawn(false,angle+PI/2,6)
+          if(hot&&this.foes.length<MAX_WILD)this.spawn(false,angle+PI/2,6)
           e.atk=1
         }else if(e.id==='siltbeak'){
           if(move%3===2){
@@ -576,14 +584,15 @@ export class Game{
           e.atk=1
         }else{
           if(e.id==='chief'&&move%2===1){
-            for(let j=0;j<4;j++)this.spawn(false,j*TAU/4,7.2)
+            for(let j=0;j<4&&this.foes.length<MAX_WILD;j++)this.spawn(false,j*TAU/4,7.2)
           }
           const lead=e.boss?2.4:e.id==='scout'?3.3:1.6
           const tx=dx+moveX*lead,tz=dz+moveZ*lead,length=hypot(tx,tz)
           e.dx=length>.01?tx/length:dx/d;e.dz=length>.01?tz/length:dz/d
           e.windup=e.boss?.84:.72
           e.charge=(length+2)/CHARGE_SPEED
-          e.mark=chargeLane(e,length+2,foot)
+          e.mark=chargeLane(e,length+2,surface)
+          e.mark.renderOrder=1 // Blend after the river even when the scout is wading.
           this.props.add(e.mark)
         }
       }
@@ -714,6 +723,10 @@ export class Game{
     this.shots=this.shots.filter(s=>{
       s.age+=dt
       const back=key==='boomerang'&&s.age>.58
+      if(!s.target&&(key==='spell'||key==='lantern')){
+        s.target=this.nearest(s,retargetRange,s.hit)
+        if(!s.target){s.obj.removeFromParent();return false}
+      }
       const to=back?p:s.target
       if(to&&key!=='crossbow'&&(back||key!=='boomerang')){
         const d=dist(s,to)||.001
@@ -734,9 +747,15 @@ export class Game{
         if(key==='lantern')this.area(e,2.08,s.damage,tint)
         else this.hit(e,s.damage,tint)
         if(key!=='boomerang'){
-          alive=s.left-->0
-          s.damage*=.8
-          if(key!=='crossbow'){s.target=this.nearest(s,6,s.hit);alive=alive&&!!s.target}
+          if(s.left<=0)alive=false
+          else if(alive){
+            s.left--
+            s.damage*=.8
+            if(key!=='crossbow'){
+              s.target=this.nearest(s,retargetRange,s.hit)
+              alive=!!s.target
+            }
+          }
         }
       }
       if(!alive)m.removeFromParent()
@@ -773,7 +792,9 @@ export class Game{
       const b=part('briar',0x76b43a,true)
       b.position.set(sin(j*PI/6)*r,.15,cos(j*PI/6)*r);obj.add(b)
     }
-    obj.position.set(at.x,foot(at.x,at.z)+.086,at.z);this.props.add(obj)
+    obj.position.set(at.x,surface(at.x,at.z)+.086,at.z)
+    obj.renderOrder=1
+    this.props.add(obj)
     this.patches.push({x:at.x,z:at.z,obj,falling,type,r,ttl,tick:0,power})
   }
   abilities(dt:number){
@@ -803,9 +824,11 @@ export class Game{
     if(foe&&use('acorn',3.65))this.patch('acorn',foe,1.86+this.k('acorn')*.18,.55,(40+22*this.k('acorn'))*this.power)
     if(foe&&use('snare',4.2))this.patch('snare',foe,2.12+this.k('snare')*.14,3,(9+3*this.k('snare'))*this.power)
     if(this.speed>.4&&use('spore',.52))this.patch('spore',p,1.09+.09*this.k('spore'),3.25,(11+6*this.k('spore'))*this.power)
-    if(foe&&use('ribbon',3.16))this.area(p,4.27,35+17*this.k('ribbon'),0xff769e,1.75)
+    // Only spend a close-range attack when its area actually reaches a foe.
+    const inRange=(r:number)=>this.foes.some(e=>e.hp>0&&dist(p,e)<=r+e.radius)
+    if(this.k('ribbon')&&inRange(4.27)&&this.ready('ribbon',3.16))this.area(p,4.27,35+17*this.k('ribbon'),0xff769e,1.75)
     if(use('shout',9)){this.buff=3+.48*this.k('shout');this.effects.ring(p.x,p.y+.32,p.z,0xfcbf49,4)}
-    if(foe&&use('flurry',1.19))this.area(p,2.61,19+13*this.k('flurry'),0x90e5ff)
+    if(this.k('flurry')&&inRange(2.61)&&this.ready('flurry',1.19))this.area(p,2.61,19+13*this.k('flurry'),0x90e5ff)
     const pulse=this.ready('orbit',.24)
     for(const [j,m] of this.orbits.entries()){
       const a=TAU*j/this.orbits.length+this.time*2.7

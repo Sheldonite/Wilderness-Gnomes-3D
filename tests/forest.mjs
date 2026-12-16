@@ -87,6 +87,34 @@ try{
     if(g.p.x>9||g.p.z>8)throw Error('Market boundary lost')
   })
   console.log('PASS  distant movement, spawns, chest retrieval, boss pursuit and market bounds')
+  await p.evaluate(()=>{
+    const {game:g,draw}=wg
+    g.reset('run')
+    // Walk straight into the tree immediately east of the starting clearing.
+    const x=3.05,z=-1.48
+    g.p.set(x,0,-4)
+    g.keys.add('KeyS')
+    for(let i=0;i<42;i++)g.walk(.025)
+    g.keys.clear()
+    if(Math.abs(g.p.z-(z-.77*1.29-.34))>1e-5)throw Error('Clearing tree collision changed')
+    function treeHeight(yaw){
+      g.yaw=yaw;draw()
+      let height=0
+      g.forest.root.traverseVisible(o=>{
+        if(!o.isGroup||o.position.x!==x||o.position.z!==z)return
+        o.traverseVisible(m=>{
+          if(!m.isMesh)return
+          m.geometry.computeBoundingBox()
+          height=Math.max(height,m.geometry.boundingBox.max.y*m.scale.y*o.scale.y)
+        })
+      })
+      return height
+    }
+    const blocked=treeHeight(0),clear=treeHeight(Math.PI)
+    if(blocked<.2||blocked>.5)throw Error('Tree between camera and player needs a visible low base')
+    if(clear<5||treeHeight(0)!==blocked)throw Error('Tree failed to restore on camera rotation')
+  })
+  console.log('PASS  foreground trunks keep a visible collision base and return when the camera turns')
   await p.evaluate(async ()=>{
     const {game:g,stage:s}=wg
     const {size,foot,wet,river}=await import('/src/world.ts')
