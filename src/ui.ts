@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {profile,heroes,ids,portrait,fmt,skills,gear,merchant,goods,level,cost,save,touch,type Gear,type Skill} from './data'
+import {profile,heroes,ids,portrait,fmt,skills,gear,merchant,goods,level,cost,save,touch,MAX_UPGRADE_RANK,MAX_SHOTS_PER_CAST,type Gear,type Skill} from './data'
 import {Game} from './game'
 import {icon,woods} from './icons'
 import {tone,track,glow,unlockAudio} from './effects'
@@ -7,6 +7,12 @@ import {tone,track,glow,unlockAudio} from './effects'
 const $=(id:string)=>document.getElementById(id)!
 const button=(act:string,label:string,cls='',title='')=>`<button data-action="${act}" class="${cls}" ${title?'title="'+title+'" aria-label="'+title+'"':''}>${label}</button>`
 const badge=(gold:number,rocks:number)=>`<span class="cash">${icon('coin')}${gold} ${icon('gem')}${rocks}</span>`
+function shopEffect(key:string){
+  const {desc,bonus,max,unit}=goods[key],rank=level(key)
+  if(!bonus)return desc
+  const value=(n:number)=>'+'+(unit==='%'?Math.round(bonus(n)*1000)/10+'%':bonus(n))
+  return desc+' '+value(rank)+(rank<max?' → '+value(rank+1):'')
+}
 function mug(id:typeof profile.hero){
   return `<span class="face ${id}" style="--tone:${heroes[id].accent}"><img src="${portrait(id)}" alt="" draggable="false"></span>`
 }
@@ -88,7 +94,7 @@ export class UI{
         if(level(key)<item.max){
           if(profile[cur]<cost(key))return
           profile[cur]-=cost(key);profile.rank[key]=level(key)+1
-        }
+        }else if(item.max>1)return
         if(key in gear)profile.weapon=key as Gear
         if(key==='parcel'||key==='wanderer'){
           profile.buddy=profile.buddy===key?'':key
@@ -147,8 +153,10 @@ export class UI{
       case 'upgrade':{
         content=`<div class="eyebrow">Level ${g.lvl} &nbsp; ◆ &nbsp; ${heroes[profile.hero].buddy} · Rank ${g.rank}</div><h2>${g.relicQueue?'Choose a boss relic':'Choose an upgrade'}</h2>
         <div class="cards">${g.offers.map((k,i)=>{
-          const [name,desc,symbol]=skills[k]
-          return button('choose:'+i,`<kbd>${i+1}</kbd>${icon(symbol)}<small>Rank ${g.k(k)+1}</small><b>${name}</b><span>${desc}</span>`,'card')
+          const [name,desc,symbol]=skills[k],rank=g.k(k)+1
+          const effect=k==='split'&&rank>=MAX_SHOTS_PER_CAST?'Spread one extra shot’s damage across the volley.':
+            k==='bounce'&&profile.weapon==='boomerang'?'Increase boomerang damage by 13%.':desc
+          return button('choose:'+i,`<kbd>${i+1}</kbd>${icon(symbol)}<small>Rank ${rank}/${MAX_UPGRADE_RANK}</small><b>${name}</b><span>${effect}</span>`,'card')
         }).join('')}</div>
         ${g.relicQueue?'':g.rerolls?button('roll','Reroll  ·  '+g.rerolls+' left','secondary'):'<small>No rerolls left</small>'}`
         break
@@ -160,7 +168,7 @@ export class UI{
           const it=goods[k],owned=level(k)>=it.max,eq=k===profile.weapon||profile.buddy===k||profile.aura===k||k==='trail'&&profile.trail
           const what=owned?(k in gear?eq?'Equipped':'Equip':id==='outfitter'?eq?'Remove':'Wear':'Max'):(icon(it.rock?'gem':'coin')+cost(k))
           const disabled=owned?!(k in gear||id==='outfitter')||k===profile.weapon:cost(k)>profile[it.rock?'rocks':'gold']
-          return `<button class="row" data-action="buy:${k}" ${disabled?'disabled':''}><span><b>${it.name} ${it.max>1?'· '+level(k)+'/'+it.max:''}</b><small>${it.desc}</small></span><strong>${what}</strong></button>`
+          return `<button class="row" data-action="buy:${k}" ${disabled?'disabled':''}><span><b>${it.name} ${it.max>1?'· '+level(k)+'/'+it.max:''}</b><small>${shopEffect(k)}</small></span><strong>${what}</strong></button>`
         }).join('')}</div>`
       }
     }
@@ -170,7 +178,9 @@ export class UI{
     const g=this.g,home=g.state==='title',market=g.state==='market'
     this.home.hidden=!home;this.hud.hidden=home
     this.panel.hidden=!g.panel
+    const shopScroll=this.panel.querySelector('.shop')?.scrollTop
     this.panel.innerHTML=g.panel?this.dialog():''
+    if(g.panel==='shop'&&shopScroll)this.panel.firstElementChild!.scrollTop=shopScroll
     this.tools.innerHTML=(home?button('share',icon('share'),'round','Share game'):'')+
       button('audio',icon(profile.sound?'sound':'mute'),'round',profile.sound?'Mute sound':'Enable sound')+
       button('settings',icon(home?'settings':'pause'),'round',home?'Settings and controls':'Pause')

@@ -3,7 +3,7 @@ import {MAX_FRANKIES,MAX_WILD,CHARGE_SPEED,enemyStats,waveInterval} from './diff
 import {makeWanderer,type HeroId} from './wanderers'
 import {makeCreature,type CreatureId} from './creatures'
 import {catPace} from './creatures/cats'
-import {heroes,bosses,profile,gear,skills,type Skill,level,save,touch} from './data'
+import {heroes,bosses,profile,gear,skills,type Skill,bonus,save,touch,MAX_UPGRADE_RANK,MAX_SHOTS_PER_CAST,scaled} from './data'
 import {makeForest} from './forest'
 import {foot,wet,surface} from './world'
 import {makeMarket} from './market'
@@ -106,8 +106,8 @@ export class Game{
     this.nextBarrageAt=state==='run'?32:Infinity
     this.xp=this.kills=this.rocks=this.gold=this.queue=this.relicQueue=this.decision=this.barrier=this.buff=this.shootIn=0
     this.flashes=[]
-    this.lvl=1;this.rerolls=1+Number(profile.hero==='sheldon')+level('clover')
-    this.hp=this.maxHp=100+25*Number(profile.hero==='sheldon')+10*level('heart')
+    this.lvl=1;this.rerolls=1+Number(profile.hero==='sheldon')+bonus('clover')
+    this.hp=this.maxHp=100+25*Number(profile.hero==='sheldon')+bonus('heart')
     this.activeShop=undefined
     const id=profile.hero
     if(!this.heroes.has(id))this.heroes.set(id,makeWanderer(id))
@@ -195,7 +195,7 @@ export class Game{
     const moved=!!(x||z)
     this.speed+=(Number(moved)-this.speed)*min(1,dt*18)
     if(moved){
-      const v=this.dash>0?18:(market?5.35:5.5)*(profile.hero==='hailey'?1.1:1)*(1+.04*level('boots'))*(this.buff>0?1.25:1)*(!market&&wet(p.x,p.z)?.62:1)
+      const v=this.dash>0?18:(market?5.35:5.5)*(profile.hero==='hailey'?1.1:1)*(1+bonus('boots'))*(this.buff>0?1.25:1)*(!market&&wet(p.x,p.z)?.62:1)
       p.x+=x*v*dt;p.z+=z*v*dt
       this.pushOut(p,.34)
       if(market){
@@ -364,11 +364,13 @@ export class Game{
     const p=this.p
     this.inv=.54
     if(this.k('ward')&&this.barrier<=0){
-      this.barrier=max(3,20-this.k('ward')*2)
+      const ward=this.k('ward')
+      this.barrier=max(3,20-ward*2)-.02*max(0,ward-9)
       this.effects.ring(p.x,p.y+.12,p.z,0x98fdff,3)
       return
     }
-    this.hp=max(0,this.hp-Math.round(damage*(1-.04*level('cloak'))*(profile.weapon==='sword'?.9:1)))
+    const taken=damage*(1-bonus('cloak'))*(profile.weapon==='sword'?.9:1)
+    this.hp=max(0,this.hp-max(1,Math.round(taken)))
     this.hurt=.32;tone('hit')
     this.effects.burst(p.x,p.y+.61,p.z,0xfb6738,11)
   }
@@ -401,7 +403,7 @@ export class Game{
     }
     if(random()<.03)this.drop(e,'life')
     if(e.boss){
-      const hasRelic=this.bossIndex>0&&relics.some(k=>this.k(k)<3)
+      const hasRelic=this.bossIndex>0&&relics.some(k=>this.k(k)<MAX_UPGRADE_RANK)
       if(hasRelic)this.drop(e,'relic')
       this.notice(this.nextBoss[1]+' defeated'+(hasRelic?'  ·  Relic dropped':''))
       this.boss=undefined;this.due=this.elapsed+60;this.bossIndex++
@@ -430,8 +432,8 @@ export class Game{
   }
   collect(dt:number){
     const p=this.p,magnet=this.k('magnet')
-    const pulseReach=magnet&&this.ready('magnet',max(2,11-magnet))?11+magnet*2:0
-    const reach=3.05*(profile.hero==='hailey'?1.35:1)*(1+.2*level('stone'))
+    const pulseReach=magnet&&this.ready('magnet',max(2,11-magnet))?11+scaled(magnet,10,2,.05):0
+    const reach=3.05*(profile.hero==='hailey'?1.35:1)*(1+bonus('stone'))
     const leo=profile.hero==='jared'?this.pets[0]:undefined
     if(leo)leo.fetch=undefined
     let kept=0,nearestLoot=Infinity
@@ -491,12 +493,12 @@ export class Game{
     return learners.filter(k=>{
       if(['ribbon','shout','flurry'].includes(k)&&profile.hero!=='ron')return false
       if(profile.weapon==='sword'&&(k==='bounce'||k==='split'))return false
-      return this.k(k)<(k==='split'?4:10)
+      return this.k(k)<MAX_UPGRADE_RANK
     })
   }
   roll(){
     if(this.relicQueue){
-      this.offers=relics.filter(k=>this.k(k)<3)
+      this.offers=relics.filter(k=>this.k(k)<MAX_UPGRADE_RANK)
       if(this.offers.length){this.show('upgrade');return}
       this.relicQueue=0
       if(!this.queue){this.show();return}
@@ -510,11 +512,13 @@ export class Game{
     this.offers=list;this.show('upgrade')
   }
   learn(k:Skill){
+    if(this.k(k)>=MAX_UPGRADE_RANK)return
     this.skills[k]=this.k(k)+1
     if(k==='health'){this.maxHp+=20;this.hp=min(this.maxHp,this.hp+35)}
     if(k==='ward')this.barrier=0
     if(k==='firefly'){
-      while(this.orbits.length<this.k(k)+1){
+      // Higher ranks keep raising damage without crowding the orbit.
+      while(this.orbits.length<min(this.k(k)+1,11)){
         const m=part('orb',0xfff19e);m.add(glow(0xffbb18,.95))
         this.orbits.push(m);this.props.add(m)
       }
@@ -691,7 +695,7 @@ export class Game{
         if(gap>.69)continue
         ally.attack=1
       }
-      const power=(bird?21:cat?31:fish||kind==='leo'?36:24)*(1+.15*rank)*(1+.15*level('pet'))
+      const power=(bird?21:cat?31:fish||kind==='leo'?36:24)*(1+.15*rank)*(1+bonus('pet'))
       ally.hits.add(t)
       if(cat||rank>=5&&(bird||fish))this.area(t,cat?1.55+.073*rank:1.25,power,cat?0xce93ff:0x85fbff)
       else this.hit(t,power,bird?0xffc16c:kind==='leo'?0xff82ae:0x73edff)
@@ -703,11 +707,13 @@ export class Game{
   fire(dt:number){
     const p=this.p,key=profile.weapon
     const [, ,tint,period,power]=gear[key]
-    this.shootIn-=dt
     const melee=key==='sword',target=this.nearest(p,melee?3.15:10.5)
+    // Carry fractional cooldowns across ticks at high attack speeds, but
+    // don't accumulate casts while there is no target.
+    this.shootIn=target?this.shootIn-dt:max(0,this.shootIn-dt)
     if(target&&this.shootIn<=0){
-      this.shootIn=period/(1+.15*this.k('haste')+.05*level('trigger')+(this.buff>0?.53:0))
-      const damage=power*(1+this.k('power')*.2+.06*level('edge')+(key==='boomerang'?.13*this.k('bounce'):0))*this.power
+      this.shootIn+=period/(1+.15*this.k('haste')+bonus('trigger')+(this.buff>0?.53:0))
+      const damage=power*(1+this.k('power')*.2+bonus('edge')+(key==='boomerang'?.13*this.k('bounce'):0))*this.power
       tone('cast');this.attack=1
       if(this.speed<.12)this.hero.root.rotation.y=atan2(target.x-p.x,target.z-p.z)
       if(melee){
@@ -715,7 +721,10 @@ export class Game{
         if(random()<.34)this.hp=min(this.hp+1,this.maxHp)
       }else{
         const excluded=new Set<Enemy>()
-        for(let k=0;k<=this.k('split');k++){
+        // Combine extra projectiles into the original five-shot spread.
+        const total=1+this.k('split'),count=min(total,MAX_SHOTS_PER_CAST)
+        const shotDamage=damage*total/count
+        for(let k=0;k<count;k++){
           const t=this.nearest(p,11,excluded)??target
           excluded.add(t)
           const a=atan2(t.x-p.x,t.z-p.z)
@@ -724,7 +733,7 @@ export class Game{
           m.add(glow(tint,key==='boomerang'?1.1:.85))
           m.position.set(p.x,p.y+1.08,p.z)
           this.props.add(m)
-          this.shots.push({x:p.x+cos(a)*k*.11,z:p.z-sin(a)*k*.11,obj:m,age:0,target:t,hit:new Set(),damage,
+          this.shots.push({x:p.x+cos(a)*k*.11,z:p.z-sin(a)*k*.11,obj:m,age:0,target:t,hit:new Set(),damage:shotDamage,
             left:this.k('bounce')+(key==='crossbow'?1:0),dx:sin(a),dz:cos(a)})
         }
       }
@@ -759,7 +768,7 @@ export class Game{
           if(s.left<=0)alive=false
           else if(alive){
             s.left--
-            s.damage*=.8
+            s.damage*=.8+.002*max(0,this.k('bounce')-10)
             if(key!=='crossbow'){
               s.target=this.nearest(s,retargetRange,s.hit)
               alive=!!s.target
@@ -836,7 +845,7 @@ export class Game{
     // Only spend a close-range attack when its area actually reaches a foe.
     const inRange=(r:number)=>this.foes.some(e=>e.hp>0&&dist(p,e)<=r+e.radius)
     if(this.k('ribbon')&&inRange(4.27)&&this.ready('ribbon',3.16))this.area(p,4.27,35+17*this.k('ribbon'),0xff769e,1.75)
-    if(use('shout',9)){this.buff=3+.48*this.k('shout');this.effects.ring(p.x,p.y+.32,p.z,0xfcbf49,4)}
+    if(use('shout',9)){this.buff=3+scaled(this.k('shout'),10,.48,.01);this.effects.ring(p.x,p.y+.32,p.z,0xfcbf49,4)}
     if(this.k('flurry')&&inRange(2.61)&&this.ready('flurry',1.19))this.area(p,2.61,19+13*this.k('flurry'),0x90e5ff)
     const pulse=this.ready('orbit',.24)
     for(const [j,m] of this.orbits.entries()){
@@ -869,7 +878,7 @@ export class Game{
   combat(dt:number){
     this.elapsed+=dt;this.spawnIn-=dt
     this.flashes=this.flashes.filter(f=>this.time-f.birth<.64)
-    this.hp=min(this.maxHp,this.hp+dt*.25*level('spring'))
+    this.hp=min(this.maxHp,this.hp+dt*.25*bonus('spring'))
     if(!this.boss&&this.elapsed>=this.due)this.spawn(true,-this.yaw,8)
     if(this.elapsed>=this.nextEliteAt&&!this.boss&&this.foes.length<MAX_WILD&&!this.foes.some(e=>e.elite&&e.hp>0)){
       this.spawnElite()

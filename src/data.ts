@@ -29,36 +29,50 @@ export const merchant={
   forge:['Ellis','Weapons'],apothecary:['June','Upgrades'],outfitter:['Moss','Cosmetics'],curios:['Wren','Curios & Charms']
 }
 export type Shop=keyof typeof merchant
-type Product={name:string;desc:string;price:number;max:number;shop:Shop;rock?:boolean}
+export const MAX_UPGRADE_RANK=100
+export const MAX_SHOTS_PER_CAST=5
+
+// Keep the original gains through the old caps. Smaller steps beyond them
+// keep running slower than dashing, damage positive and loot within range.
+export function scaled(rank:number,limit:number,early:number,late:number){
+  return Math.min(rank,limit)*early+Math.max(0,rank-limit)*late
+}
+type Bonus=(rank:number)=>number
+type Product={name:string;desc:string;price:number;max:number;shop:Shop;rock?:boolean;bonus?:Bonus;unit?:string}
+const upgrade=(shop:Shop,name:string,desc:string,price:number,bonus:Bonus,unit='')=>
+  ({shop,name,desc,price,bonus,unit,max:MAX_UPGRADE_RANK,rock:shop==='curios'})
+const upgrades={
+  edge:upgrade('forge','Embersteel Edge','Starting damage',4,r=>.06*r,'%'),
+  trigger:upgrade('forge','Clockwork Trigger','Attack speed',6,r=>.05*r,'%'),
+  heart:upgrade('apothecary','Peach Heart','Maximum health',3,r=>10*r),
+  spring:upgrade('apothecary','Springwater Flask','Health every 4 seconds',7,r=>r),
+  boots:upgrade('apothecary','Trail Boots','Movement speed',5,r=>scaled(r,5,.04,.004),'%'),
+  cloak:upgrade('apothecary','Quilted Cloak','Damage reduction',5,r=>scaled(r,6,.04,.005),'%'),
+  clover:upgrade('curios','Clover Charm','Rerolls per run',1,r=>r),
+  stone:upgrade('curios','Wayfinder Stone','Crystal reach',2,r=>scaled(r,3,.2,.05),'%'),
+  pet:upgrade('curios','Companion Charm','Companion damage',1,r=>.15*r,'%')
+}
 const tool=(key:Gear,price:number):Product=>({name:gear[key][0],desc:gear[key][1],price,max:1,shop:'forge'})
 export const goods:Record<string,Product>={
   spell:tool('spell',0),crossbow:tool('crossbow',15),boomerang:tool('boomerang',20),lantern:tool('lantern',25),sword:tool('sword',30),
-  edge:{name:'Embersteel Edge',desc:'+6% starting damage',price:4,max:10,shop:'forge'},
-  trigger:{name:'Clockwork Trigger',desc:'+5% attack speed',price:6,max:8,shop:'forge'},
-  heart:{name:'Peach Heart',desc:'+10 maximum health',price:3,max:10,shop:'apothecary'},
-  spring:{name:'Springwater Flask',desc:'Restore 1 health every 4 seconds',price:7,max:6,shop:'apothecary'},
-  boots:{name:'Trail Boots',desc:'+4% movement speed',price:5,max:5,shop:'apothecary'},
-  cloak:{name:'Quilted Cloak',desc:'Take 4% less damage',price:5,max:6,shop:'apothecary'},
+  ...upgrades,
   honey:{name:'Honey Glow',desc:'Surround yourself with golden light',price:5,max:1,shop:'outfitter'},
   violet:{name:'Violet Glow',desc:'Wear a lavender halo',price:5,max:1,shop:'outfitter'},
   trail:{name:'Glitter Trail',desc:'Leave a trail of sparkling dust',price:5,max:1,shop:'outfitter'},
   parcel:{name:'UPS Buddy',desc:'A little parcel in walking boots',price:5,max:1,shop:'outfitter'},
-  wanderer:{name:'Wandering Buddy',desc:'A hooded friend with glowing eyes',price:5,max:1,shop:'outfitter'},
-  clover:{name:'Clover Charm',desc:'+1 reroll every run',price:1,max:2,shop:'curios',rock:true},
-  stone:{name:'Wayfinder Stone',desc:'+20% crystal reach',price:2,max:3,shop:'curios',rock:true},
-  pet:{name:'Companion Charm',desc:'+15% companion damage',price:1,max:6,shop:'curios',rock:true}
+  wanderer:{name:'Wandering Buddy',desc:'A hooded friend with glowing eyes',price:5,max:1,shop:'outfitter'}
 }
 export const skills={
   crown:['Crownfire','Unleash a ring of fire every four seconds.','spark'],
   storm:['Stormcall','Arc lightning between nearby creatures.','bounce'],
   phoenix:['Phoenix Heart','Heal and release a fiery pulse every ten seconds.','heart'],
-  firefly:['Firefly Orbit','Call another firefly to circle you and scorch enemies.','spark'],
+  firefly:['Firefly Orbit','Summon orbiting fireflies that burn hotter each rank.','spark'],
   ward:['Barkskin Ward','Block a hit and recharge the ward faster each rank.','shield'],
   snare:['Bramble Snare','Summon roots to slow a pack and deal damage.','leaf'],
   spore:['Spore Trail','Drop poisonous mushrooms as you move.','cap'],
   acorn:['Acorn Shower','Drop an explosive acorn on the nearest foe.','acorn'],
   magnet:['Woodland Magnet','Draw distant crystals and gold to you in pulses.','gem'],
-  bounce:['Ricochet Charm','Hit another target with each shot.','bounce'],
+  bounce:['Ricochet Charm','Hit more targets and keep more damage on later bounces.','bounce'],
   split:['Split Charm','Launch one more projectile per cast.','star'],
   power:['Sharper Spell','Deal 20% more damage with your starting arm.','sword'],
   haste:['Quicker Hex','Increase your attack speed by 15%.','wind'],
@@ -85,5 +99,6 @@ export function save(){
   try{localStorage.setItem(key,JSON.stringify(profile));return true}catch{return false}
 }
 export const level=(k:string)=>profile.rank[k]||0
+export const bonus=(k:keyof typeof upgrades)=>upgrades[k].bonus(level(k))
 export const cost=(k:string)=>goods[k].price+level(k)*(goods[k].rock?1:2)
 export const fmt=(s:number)=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0')

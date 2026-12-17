@@ -479,6 +479,78 @@ try{
     g.reset('market')
   })
   console.log('PASS  companion spawn, bard range, lost targets, projectile paths and boss summon cap')
+  await p.evaluate(async()=>{
+    const {game:g,ui}=wg
+    const {skills,profile}=await import('/src/data.ts')
+    profile.hero='ron' // All bard cards and both projectile charms are eligible.
+    profile.weapon='spell'
+    profile.sound=false
+    g.reset('run')
+    const keys=Object.keys(skills)
+    for(const k of keys)for(let i=0;i<99;i++)g.learn(k)
+    g.bossIndex=1
+    const defeatBoss=()=>g.hit(g.spawn(true),1e8,0xffffff)
+    defeatBoss()
+    const relic=g.drops.find(d=>d.kind==='relic')
+    if(!relic)throw Error('Missing relic at rank 99')
+    relic.x=g.p.x;relic.z=g.p.z;g.collect(0)
+    g.relicQueue+=2
+    g.queue=keys.length-3
+    g.roll()
+    for(let i=0;i<keys.length;i++){
+      if(g.panel!=='upgrade'||g.offers.some(k=>g.k(k)!==99)||!ui.dialog().includes('Rank 100/100'))
+        throw Error('Expected only final rank offers')
+      g.choose(0)
+    }
+    if(g.panel||g.available().length)throw Error('Maxed abilities still offered')
+    defeatBoss()
+    if(g.drops.some(d=>d.kind==='relic'))throw Error('Relic dropped after all relics maxed')
+    g.drop(g.p,'chest');g.collect(0)
+    for(const k of keys){
+      g.learn(k)
+      if(g.k(k)!==100)throw Error(k+' rank limit failed')
+    }
+    if(g.maxHp!==2100||g.orbits.length!==11)throw Error('Unexpected health or firefly count')
+    g.fire(.025)
+    if(g.shots.length!==5||g.shots.some(s=>!Number.isFinite(s.damage)||s.damage<=0))
+      throw Error('Unbounded or invalid rank 100 volley')
+    g.hurtPlayer(100)
+    if(g.hp!==g.maxHp||g.barrier<=g.inv||g.barrier>=3)throw Error('Invalid rank 100 ward')
+    g.reset('market')
+  })
+  console.log('PASS  rank 100 cards, relics, chests, bounded volleys and ward cooldown')
+  await p.evaluate(async()=>{
+    const {game:g,ui}=wg
+    const {goods,profile,cost,load}=await import('/src/data.ts')
+    const upgrades={edge:'+600%',trigger:'+500%',heart:'+1000',spring:'+100',boots:'+58%',cloak:'+71%',clover:'+100',stone:'+545%',pet:'+1500%'}
+    g.reset('market')
+    profile.gold=profile.rocks=10000
+    for(const [key,item] of Object.entries(goods)){
+      if(!(key in upgrades)&&item.max!==1)throw Error(key+' should be a single unlock')
+    }
+    for(const [key,total] of Object.entries(upgrades)){
+      const item=goods[key],currency=item.rock?'rocks':'gold'
+      g.activeShop=g.market.stalls.find(s=>s.id===item.shop)
+      g.show('shop')
+      profile.rank[key]=99
+      const balance=profile[currency]-cost(key)
+      ui.action('buy:'+key)
+      const saved=load()
+      if(saved.rank[key]!==100||saved[currency]!==balance)throw Error(key+' rank 100 purchase was not saved')
+      ui.redraw()
+      const row=document.querySelector('[data-action="buy:'+key+'"]')
+      if(!row.disabled||!row.textContent.includes('100/100'))throw Error(key+' should show as maxed')
+      if(!row.querySelector('small').textContent.endsWith(total))throw Error(key+' incorrect total bonus')
+      ui.action('buy:'+key)
+      if(profile.rank[key]!==100||profile[currency]!==balance)throw Error(key+' exceeded the purchase limit')
+    }
+    g.reset('run')
+    if(g.maxHp!==1100||g.rerolls!==101)throw Error('Missing rank 100 starting bonuses')
+    g.hurtPlayer(100)
+    if(!(g.hp<g.maxHp&&g.hp>g.maxHp-100))throw Error('Max cloak should reduce damage without granting immunity')
+    g.reset('market')
+  })
+  console.log('PASS  single unlocks, saved rank 100 purchases, cap enforcement and cloak protection')
   if(existsSync('Play Wilderness Gnomes.html')){
     await p.context().setOffline(true)
     await p.goto(pathToFileURL('Play Wilderness Gnomes.html').href)

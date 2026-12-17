@@ -51,6 +51,8 @@ Leo lunges at enemies and fetches nearby loot for Jared between attacks. Sheldon
 
 At zero health, you immediately regain control in Newnan Market Square at full health. Collected gold and rare rocks go into your permanent balance. Temporary skills, foes and attacks clear. Walk up to Ellis for new starting arms, June for permanent upgrades, Moss for cosmetics or Wren for charms. Head through the central arch with F or click **Enter the woods**.
 
+Every repeatable market upgrade, ability and boss relic can reach **rank 100**. Market ranks carry over between runs. Abilities and relics reset when you leave the woods. The shop shows your current bonus and what the next rank adds. Trail Boots, Quilted Cloak and Wayfinder Stone gain smaller increments at higher ranks. Split Charm adds damage to the volley once you have five shots, and Firefly Orbit keeps adding damage once you have eleven fireflies.
+
 This adaptation uses a new 3D map, movement and collision model, and rebalanced combat. Boss attack patterns, abilities, and prices differ from the 2D edition. The King Rumbles fight leads straight into the Siltbeak countdown, followed by repeating encore fights. The settings screen has a lighter graphics mode for slower hardware.
 
 ## Development
