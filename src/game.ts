@@ -22,14 +22,13 @@ type Enemy=Point & {
 type Pickup=Point&{obj:T.Object3D;kind:'xp'|'coin'|'chest'|'relic'|'rock'|'life';n:number;pull:boolean}
 type Shot=Point&{obj:T.Object3D;hit:Set<Enemy>;target?:Enemy;age:number;damage:number;left:number;dx:number;dz:number}
 type Patch=Point&{obj:T.Object3D;falling?:T.Mesh;type:'spore'|'acorn'|'snare'|'danger';ttl:number;tick:number;r:number;power:number}
-type Ally=Point&{model:Actor;cd:number;target?:Enemy;impactYaw?:number;attack:number;hits:Set<Enemy>;floor:T.Mesh}
+type Ally=Point&{model:Actor;cd:number;target?:Enemy;fetch?:Pickup;impactYaw?:number;attack:number;hits:Set<Enemy>;floor:T.Mesh}
 export type State='title'|'run'|'market'
 export type Panel='pause'|'options'|'shop'|'upgrade'|'gear'|''
 const dist=(a:Point,b:Point)=>hypot(a.x-b.x,a.z-b.z)
 const chaseSpeed=16, strikeTime=.35, retargetRange=6
-// Horizontal clearance between the chest and the target's near side when
-// each cat's paw reaches full extension, measured on the animated models.
-const pawReach=(midnight:boolean)=>midnight?.56:.50
+// Distance to the target's near side at full paw or muzzle extension.
+const strikeReach=(kind:CreatureId)=>kind==='midnight'?.56:.50
 const turn=(obj:T.Object3D,to:number,dt:number)=>{let d=to-obj.rotation.y;obj.rotation.y+=atan2(sin(d),cos(d))*min(1,dt*15)}
 const stats={
  brown:[38,2.12,13,.37,8],grey:[58,2.49,15,.39,10],scout:[32,3.46,10,.36,10],hedgehog:[88,1.92,17,.42,16],
@@ -237,15 +236,16 @@ export class Game{
       let speed=0
       if(!title){
         const turnAngle=this.hero.root.rotation.y
-        const tx=dive?a.target!.x:p.x+(bird||fish?cos(phase)*1.54:.93*cos(turnAngle)-.62*sin(turnAngle))
-        const tz=dive?a.target!.z:p.z+(bird||fish?sin(phase*(bird?1:2))*1.09:-.93*sin(turnAngle)-.62*cos(turnAngle))
+        const goal=dive?a.target:a.fetch
+        const tx=goal?goal.x:p.x+(bird||fish?cos(phase)*1.54:.93*cos(turnAngle)-.62*sin(turnAngle))
+        const tz=goal?goal.z:p.z+(bird||fish?sin(phase*(bird?1:2))*1.09:-.93*sin(turnAngle)-.62*cos(turnAngle))
         const xd=tx-a.x,zd=tz-a.z,d=hypot(xd,zd)||.0001
-        // On the final steps, time arrival to the outstretched paw. Keep a
+        // On the final steps, time arrival to the strike. Keep a
         // short approach smooth even if an enemy is already within reach.
         const heading=d>.09?atan2(xd,zd):turnAngle
         let step=min(d,(dive?chaseSpeed:min(d*7,10))*dt)
         if(dive&&!bird&&!fish){
-          const gap=max(0,d-a.target!.radius-pawReach(type==='midnight'))
+          const gap=max(0,d-a.target!.radius-strikeReach(type))
           const remaining=(a.attack-.5)*strikeTime
           step=min(step,remaining>dt?gap*dt/remaining:gap)
         }
@@ -262,9 +262,9 @@ export class Game{
           if(a.attack<=0&&abs(delta)<.12)a.impactYaw=undefined
         }else turn(a.model.root,heading,dt)
         a.x+=step*xd/d;a.z+=step*zd/d
-        // A cat's unit-speed gait matches the wanderer's normal running pace.
+        // Ground companions share the wanderer's normal running pace.
         speed=dt?(bird||fish?min(1,step/dt*.26):step/dt/catPace):0
-      }else a.model.root.rotation.y=fish?-1.16:bird?-.55:type==='midnight'?-.09:-.21
+      }else a.model.root.rotation.y=fish?-1.16:bird?-.55:type==='midnight'?-.09:type==='leo'?-.38:-.21
       const h=floor(a.x,a.z)
       a.floor.position.set(a.x,h+(title?.011:.036),a.z)
       a.model.root.position.set(a.x,h+(bird||fish?(dive?.61:title?(fish?.79:.96):bird?1.95:1.11)+.13*sin(phase*1.6):.02),a.z)
@@ -432,7 +432,9 @@ export class Game{
     const p=this.p,magnet=this.k('magnet')
     const pulseReach=magnet&&this.ready('magnet',max(2,11-magnet))?11+magnet*2:0
     const reach=3.05*(profile.hero==='hailey'?1.35:1)*(1+.2*level('stone'))
-    let kept=0
+    const leo=profile.hero==='jared'?this.pets[0]:undefined
+    if(leo)leo.fetch=undefined
+    let kept=0,nearestLoot=Infinity
     for(const d of this.drops){
       const dx=p.x-d.x,dz=p.z-d.z,d2=dx*dx+dz*dz
       // Keep distant loot for backtracking, outside the scene and all magnet ranges.
@@ -443,6 +445,13 @@ export class Game{
       }
       const distance=Math.sqrt(d2)
       if(distance<(d.kind==='relic'?5.8:d.kind==='chest'?1.44:reach)||distance<pulseReach)d.pull=true
+      // Leo runs to the closest loose drop within Jared's leash. Once he
+      // reaches it, use the usual pickup path so rewards apply exactly once.
+      if(leo&&!d.pull&&distance<=7){
+        const gap=dist(leo,d)
+        if(gap<.85)d.pull=true
+        else if(gap<nearestLoot){leo.fetch=d;nearestLoot=gap}
+      }
       if(distance<.69){
         d.obj.removeFromParent()
         switch(d.kind){
@@ -666,7 +675,7 @@ export class Game{
           ally.impactYaw=undefined
           ally.attack=max(.42,ally.attack)
         }
-        const remaining=gap-pawReach(cat)
+        const remaining=gap-strikeReach(kind)
         if(ally.attack===0&&remaining<=chaseSpeed*strikeTime*.5)ally.attack=1
         // A moving target can leave reach mid-arc. Keep tracking it until
         // contact. Successive targets can share Mystery's airborne arc.
@@ -682,10 +691,10 @@ export class Game{
         if(gap>.69)continue
         ally.attack=1
       }
-      const power=(bird?21:cat?31:fish?36:24)*(1+.15*rank)*(1+.15*level('pet'))
+      const power=(bird?21:cat?31:fish||kind==='leo'?36:24)*(1+.15*rank)*(1+.15*level('pet'))
       ally.hits.add(t)
       if(cat||rank>=5&&(bird||fish))this.area(t,cat?1.55+.073*rank:1.25,power,cat?0xce93ff:0x85fbff)
-      else this.hit(t,power,bird?0xffc16c:0x73edff)
+      else this.hit(t,power,bird?0xffc16c:kind==='leo'?0xff82ae:0x73edff)
       const maxChain=kind==='mystery'?(rank>=5?5:2):fish&&rank===10?3:1
       ally.target=ally.hits.size<maxChain?this.nearest(t,3.2,ally.hits):undefined
       if(!ally.target)ally.cd=bird?1.7:cat?.85:fish?1.45:1.1

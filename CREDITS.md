@@ -1,6 +1,6 @@
 # Wilderness Gnomes 3D
 
-The names, pairings, portraits, music, and design references come from the original Wilderness Gnomes project. The new 3D rigs, scenery, combat simulation, and interface are built for this edition.
+The first four wanderers, their companions and portraits, the music, and the design references come from the original Wilderness Gnomes project. Jared and Leo join the cast in this edition. Jared’s pixel-art portrait was generated from a supplied photo. The new 3D rigs, scenery, combat simulation, and interface are built for this edition.
 
 ## Woodland and market materials
 

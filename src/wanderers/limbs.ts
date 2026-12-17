@@ -5,7 +5,7 @@ import { jacket, pants } from './torso'
 function shoes(foot: Part, id:HeroId) {
   const ron = id === 'ron', sheldon = id === 'sheldon', hailey = id === 'hailey'
   const heel = ron || sheldon ? 0x211c1e : ivory
-  const top = ron ? 0x322222 : sheldon ? 0x302d32 : hailey ? 0x25355c : 0xc11b27
+  const top = ron ? 0x322222 : sheldon ? 0x302d32 : hailey ? 0x25355c : id === 'jared' ? jacket.jared : 0xc11b27
   const laces = ron ? 0x201815 : sheldon ? 0x75655d : ivory
   foot.loft(heel,[[-.12,.012,.015,.051],[-.118,.087,.151,.048],[-.105,.091,.162,.053],
     [-.078,.092,.164,.054],[-.071,.088,.158,.053]],24,undefined,.73)
@@ -167,10 +167,10 @@ function staff(grip: Part, ron:boolean) {
 }
 
 export function makeArm(chest: Part,id:HeroId,s:number) {
-  const ron = id==='ron', long = ron || id==='sheldon', holding = s<0 && (ron || id==='wizard')
+  const ron = id==='ron', long = ron || id==='sheldon' || id==='jared', holding = s<0 && (ron || id==='wizard')
   const upper = new Part(chest,.235*s,.475)
   const lower = new Part(upper,0,-.23)
-  const sleeve = jacket[id], hand = skin[id]
+  const sleeve = id==='jared' ? 0x292733 : jacket[id], hand = skin[id]
   upper.loft(sleeve,[[-.26,.061,.061],[-.229,.083,.082],[-.171,.086,.092],[-.139,.09,.099],
     [-.061,.099,.106],[.004,.094,.102],[.044,.073,.081],[.073,.039,.046],[.076,.004,.005]],18,
     (p,c,a,r)=>{

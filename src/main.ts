@@ -50,8 +50,11 @@ function boot(){
     if(game.state==='title'){
       if(e.code==='Enter')ui.action('start')
       if(e.code==='KeyM')ui.action('market')
-      if(e.code==='ArrowRight'||e.code==='ArrowLeft')ui.action('hero:'+((ids.indexOf(profile.hero)+(e.code==='ArrowLeft'?3:1))%4))
-      if(digit>=0&&digit<4)ui.action('hero:'+digit)
+      if(e.code==='ArrowRight'||e.code==='ArrowLeft'){
+        const step=e.code==='ArrowLeft'?-1:1
+        ui.action('hero:'+((ids.indexOf(profile.hero)+step+ids.length)%ids.length))
+      }
+      if(digit>=0&&digit<ids.length)ui.action('hero:'+digit)
       return
     }
     if(e.code==='KeyF')ui.action('use')

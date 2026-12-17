@@ -1,7 +1,7 @@
 import { Part, type HeroId, type Ring, type Point, sin, cos, tau, skin, festival, bronze, gold, ivory } from './model'
 
-export const jacket = { wizard: 0x596d26, ron: 0x124640, sheldon: 0x3d3439, hailey: 0x324876 }
-export const pants = { wizard: 0x23364b, ron: 0x65253c, sheldon: 0x27242d, hailey: 0x453436 }
+export const jacket = { wizard: 0x596d26, ron: 0x124640, sheldon: 0x3d3439, hailey: 0x324876, jared: 0x892943 }
+export const pants = { wizard: 0x23364b, ron: 0x65253c, sheldon: 0x27242d, hailey: 0x453436, jared: 0x253451 }
 
 function trailPack(chest: Part) {
   const leather = 0x995126, trim = 0x65321f
@@ -134,6 +134,43 @@ function openCoat(chest: Part, ron: boolean) {
   }
 }
 
+function hoodie(chest: Part) {
+  const berry=jacket.jared, rib=0x5d1c32, hem=0xa13c52
+  // Folded hood with a raised edge, framing the striped undershirt.
+  chest.loft(berry,[[.248,.048,.041,-.183],[.291,.135,.073,-.175],[.37,.185,.096,-.173],
+    [.457,.205,.113,-.163],[.526,.191,.106,-.148],[.576,.151,.078,-.117],[.581,.11,.06,-.089]],
+    28,(p,c,a,r)=>{
+      const fold=.009*sin(7*a+r*.72)
+      p.z+=fold
+      c.multiplyScalar(.84+fold*16)
+    })
+  chest.path(rib,[[0,.263,-.215],[.012,.322,-.259],[0,.415,-.275]],.006)
+  chest.path(0x394f79,[[-.125,.556,.086],[-.083,.525,.141],[0,.492,.169],
+    [.083,.525,.141],[.125,.556,.086]],.046,10,18,.56)
+  for(const [y,color] of [[.486,ivory],[.497,0xcd3645]]) {
+    chest.path(color,[[-.086,y+.026,.17],[0,y,.196],[.086,y+.026,.17]],.005)
+  }
+  for(const s of [-1,1]) {
+    const edge:Point[]=[[-s*.019,.423,.19],[s*.088,.489,.169],[s*.168,.551,.086],
+      [s*.202,.543,-.024],[s*.18,.509,-.175],[s*.118,.445,-.242],[-s*.018,.408,-.264]]
+    chest.path(berry,edge,[.021,.035,.051,.062,.061,.048,.042],12,25)
+    chest.path(hem,edge.map(([x,y,z])=>[x,y+.018,z*1.15]),.007,6,23)
+    chest.ball(0x32212b,s*.098,.488,.193,.014,.014,.007)
+    const end=s>0?.276:.328
+    chest.path(0x241a26,[[s*.098,.49,.196],[s*.092,.457,.209],[s*.094,.38,.185],[s*.083,end,.196]],.006)
+    chest.ball(0xbaa287,s*.083,end,.196,.007,.017,.007)
+  }
+  // Kangaroo pocket and ribbed waistband.
+  chest.loft(berry,[[.061,.14,.025,.135],[.088,.165,.046,.14],[.131,.15,.042,.149],
+    [.177,.114,.035,.16],[.229,.096,.026,.17],[.238,.084,.024,.168]],24,undefined,.65)
+  for(const s of [-1,1]){
+    chest.path(rib,[[s*.093,.231,.18],[s*.108,.183,.178],[s*.15,.132,.155],[s*.161,.104,.145]],.01)
+    chest.path(hem,[[s*.089,.228,.184],[s*.103,.182,.183],[s*.144,.13,.166],[s*.154,.106,.164]],.006)
+  }
+  chest.loft(rib,[[.003,.216,.174],[.016,.225,.18],[.049,.226,.181],[.059,.221,.175]],56,
+    (_p,c,a)=>c.multiplyScalar(1+.21*cos(28*a)))
+}
+
 export function makeTorso(chest: Part, id: HeroId) {
   chest.loft(skin[id], [[.423,.11,.117,.005,0,.7],[.51,.112,.111,.008,0,.68],
     [.572,.103,.109,.005,0,.67],[.66,.108,.108,0,0,.59]])
@@ -149,7 +186,9 @@ export function makeTorso(chest: Part, id: HeroId) {
       c.multiplyScalar(1+fold*14)
     },.91)
   if (id==='ron' || id==='sheldon') openCoat(chest,id==='ron')
-  if (id==='sheldon') {
+  if (id==='jared') {
+    hoodie(chest)
+  } else if (id==='sheldon') {
     forestPrint(chest)
     chest.band(0x4f4b53,.557,.15,.124,.014)
   } else if (id==='hailey') {

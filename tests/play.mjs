@@ -18,7 +18,8 @@ const until=fn=>p.waitForFunction(fn,null,{timeout:7000})
 try{
   await wait()
   await snap('intro')
-  const names=['wizard','hailey','sheldon','ron'],pets=['mystery','midnight','frankie','tobias']
+  const names=['wizard','hailey','sheldon','ron','jared'],pets=['mystery','midnight','frankie','tobias','leo']
+  assert.equal(await p.locator('.portraits button').count(),names.length)
   // Sample the deformed skin, including paw contact and recovery. The two
   // attacks differ even when the cats have no horizontal movement.
   const cats=await p.evaluate(async()=>{
@@ -57,7 +58,7 @@ try{
   })
   assert.deepEqual(cats,[[true,true,true,true,true],[true,true,false,true,true]])
   console.log('PASS  Mystery pounces, Midnight stays grounded to swat, both land and run')
-  for(let i=0;i<4;i++){
+  for(let i=0;i<names.length;i++){
     await click('hero:'+i)
     await p.waitForFunction(n=>wg.game.hero.root.name===n,names[i])
     assert.equal(await p.evaluate(()=>wg.game.pets[0].model.root.name),pets[i])
@@ -114,6 +115,41 @@ try{
       console.log('PASS  '+pets[i]+' reaches the target on impact, holds facing and returns')
     }
   }
+  await until(()=>document.querySelector('.selected .face.jared img')?.naturalWidth>0)
+  assert.match(await p.locator('.pair').textContent(),/Jared\s*&\s*Leo/)
+  assert.equal(await p.evaluate(async()=>(await import('/src/data.ts')).load().hero),'jared')
+  await p.evaluate(()=>{
+    const g=wg.game
+    g.reset('run')
+    g.foes.length=0
+    const leo=g.pets[0]
+    const step=()=>{g.time+=.025;g.companions(.025);g.collect(.025);g.pose(.025)}
+    // A foe on one side and crystals on the other, both beyond pickup range.
+    const foe=Object.assign(g.spawn(false,0,4,'brown'),{x:-4,z:0,hp:1000})
+    g.drop({x:5,z:0},'xp',8)
+    g.drop({x:9,z:0},'xp',12)
+    const [near,far]=g.drops
+    leo.cd=0
+    for(let i=0;i<40&&foe.hp===1000;i++)step()
+    if(foe.hp===1000||leo.x>-3||near.pull)throw Error('Leo should attack before fetching')
+    g.foes.length=0
+    // Collection runs before movement, so sample the gap before the return step.
+    let gap=Infinity
+    for(let i=0;i<80&&!near.pull;i++){
+      gap=Math.hypot(near.x-leo.x,near.z-leo.z)
+      step()
+    }
+    if(!near.pull||gap>.85||g.xp)throw Error('Leo must reach the crystal before sending it home')
+    for(let i=0;i<80;i++)step()
+    if(g.xp!==8||g.drops.length!==1||g.drops[0]!==far||far.pull)throw Error('Incorrect fetch range or rewards')
+    g.reset('title')
+  })
+  console.log('PASS  Leo attacks, fetches nearby loot and leaves distant drops alone')
+  for(const [key,name] of [['1','wizard'],['5','jared'],['ArrowRight','wizard'],['ArrowLeft','jared'],['4','ron']]){
+    await p.keyboard.press(key)
+    assert.equal(await p.evaluate(()=>wg.game.hero.root.name),name,'Title key '+key)
+  }
+  console.log('PASS  Jared and Leo, saved selection, number keys and title arrow wraparound')
   await click('start')
   await until(()=>wg.game.kills>0)
   await p.keyboard.down('w');await p.keyboard.press('Space')
@@ -297,10 +333,10 @@ try{
   })
   console.log('PASS  staggered scouts, locked charge lanes and avoidable acorn volleys')
   // Every hero / companion pair receives at least one natural upgrade and reaches a real defeat.
-  const plays=await p.evaluate(()=>{
+  const plays=await p.evaluate(count=>{
     const {ui,game:g}=wg
     const data=[]
-    for(let k=0;k<4;k++){
+    for(let k=0;k<count;k++){
       ui.action('hero:'+k)
       g.reset('run')
       let levels=0,kills=0,t=0
@@ -312,7 +348,7 @@ try{
       data.push({levels,kills,sec:t/40,end:g.state,menu:g.panel})
     }
     return data
-  })
+  },names.length)
   console.log('Simulated runs',plays)
   assert.ok(plays.every(a=>a.kills>=3&&a.levels&&a.menu===''))
   const bosses=await p.evaluate(()=>{
@@ -448,8 +484,10 @@ try{
     await p.goto(pathToFileURL('Play Wilderness Gnomes.html').href)
     await wait()
     assert.equal(await p.evaluate(()=>typeof window.wg),'undefined')
-    await click('hero:1')
+    await click('hero:4')
+    await until(()=>document.querySelector('.selected .face.jared img')?.naturalWidth>0)
     await click('start')
+    assert.equal(await p.locator('#buddy').textContent(),'Leo')
     await p.waitForFunction(()=>Number(document.getElementById('kills')?.innerText)>0,null,{timeout:7000})
     await snap('offline-combat')
     await p.keyboard.press('Escape')

@@ -82,6 +82,14 @@ function face(head: Part, id: HeroId) {
   }
   const w = hailey ? .051 : id === 'ron' ? .082 : .067
   const y = hailey ? -.114 : -.121
+  if (id === 'jared') {
+    head.path(0x562129,[[-w,y+.016,.218],[-.038,y+.002,.222],[0,y,.227],[.042,y+.004,.221],[w,y+.021,.214]],
+      [.002,.015,.019,.014,.002],10,20,.55)
+    head.loft(0xf8677a,[[-.182,.002,.003,.238],[-.18,.015,.009,.239],[-.169,.027,.013,.242],
+      [-.152,.034,.013,.244],[-.136,.036,.015,.237],[-.121,.036,.012,.226],[-.117,.028,.006,.22]],20)
+    head.path(0xc43a55,[[0,-.125,.243],[0,-.145,.257],[0,-.163,.257]],[.001,.002,0])
+    return
+  }
   head.path(0xc4614b, [[-w,y+.012,.215],[0,y-.017,.222],[w,y+.016,.214]], [.002,.012,.002])
   head.path(0x62291e, [[-w,y+.019,.218],[-w*.62,y,.224],[0,y-.005,.226],
     [w*.65,y+.003,.223],[w,y+.023,.216]], [.003,.006,.006,.006,.002])
@@ -118,6 +126,7 @@ function locks(head: Part, id: HeroId) {
   const hailey = id === 'hailey', ron = id === 'ron', nick = id === 'wizard'
   const colors = {
     ron: [0x201916,0x32221c,0x281b19,0x3b2b24],
+    jared: [0xd2a35a,0xf3d284,0xffe9ad,0xe8bb6c],
     hailey: [0x4b2718,0x713319,0x824123,0x62301c],
     sheldon: [0x4e2817,0x62321a,0x744225,0x53291c],
     wizard: [0x893318,0x953911,0xb25421,0x782912]
@@ -212,6 +221,60 @@ function baseballCap(head: Part) {
   head.path(0x986645,[[-.186,.15,.382],[-.12,.16,.405],[0,.166,.426],[.12,.16,.405],[.186,.15,.382]],.002)
 }
 
+function narwhalHat(head: Part) {
+  const pink=0xf12591, seam=0xb91569, trim=0xfe4ca5
+  // Soft ear flaps share the crown's lower edge. The first few rings
+  // roll back under the brim so there's a padded rim around the face.
+  const crown:Ring[]=[
+    [.147,.26,.267,-.021,0,.61],[.127,.292,.296,-.021],[.13,.312,.313,-.021],
+    [.145,.319,.319,-.021],[.163,.313,.315,-.021],[.218,.31,.305,-.025],
+    [.262,.291,.284,-.025],[.309,.256,.248,-.026],[.347,.211,.195,-.027],
+    [.372,.152,.144,-.029],[.387,.086,.085,-.029],[.392,.001,.001,-.029]
+  ]
+  const drape=(a:number)=>.246*T.MathUtils.smoothstep(1-cos(a),.28,1.25)
+  const fall=[1,1,1,1,.99,.51,.23,.08,0,0,0,0]
+  head.loft(pink,crown,64,(p,c,a,r)=>{
+    p.y-=drape(a)*fall[r]
+    if(r===3)c.setHex(trim)
+    c.multiplyScalar(1-.09*cos(6*a))
+  })
+  // Sewn panel lines.
+  for(let i=0;i<6;i++){
+    const a=i*PI/3
+    const line:Point[]=crown.map(([y,w,d,z=0],r)=>[w*sin(a),y-drape(a)*fall[r],d*cos(a)+z])
+    head.path(seam,line.slice(4),.0034,5,21)
+  }
+  for(const s of [-1,1]){
+    // Appliqué eyes follow the curve of the plush. Two white catchlights
+    // keep them readable even from the overhead gameplay camera.
+    const patch=(color:number,u:number,v:number,w:number,h:number,depth:number)=>{
+      head.surface(color,26,10,(p,_c,a,r)=>{
+        const t=(r/10-.5)*PI
+        const y=.217+v+h*sin(t)
+        const theta=s*.85+(u+w*cos(t)*sin(a))/.3
+        const radius=.311-2.24*(y-.164)**2+depth+.007*cos(t)*cos(a)
+        p.set(radius*sin(theta),y,(radius-.005)*cos(theta)-.025)
+      })
+    }
+    patch(0x1d1428,0,0,.049,.069,.003)
+    patch(0xfff8ff,.013,.023,.015,.025,.012)
+    patch(0xffd5f9,-.017,-.009,.007,.009,.012)
+    // Side fins and the two lobes of the tail at the back of the cap.
+    head.path(pink,[[s*.254,-.036,-.086],[s*.292,-.097,-.08],[s*.343,-.151,-.047],
+      [s*.351,-.18,-.018]],[.029,.056,.034,.002],12,16,.69)
+    head.path(pink,[[0,.114,-.277],[s*.048,.117,-.344],[s*.123,.157,-.38],
+      [s*.194,.163,-.379],[s*.221,.15,-.381]],[.025,.058,.056,.026,0],12,16,.62)
+  }
+  // A satin band and twisting, tapered horn just above the forehead.
+  head.ball(0x99e9ed,0,.36,.126,.086,.035,.087,0,24)
+  head.surface(pink,24,36,(p,c,a,r)=>{
+    const t=r/36, spiral=cos(6*PI*t-a)
+    const radius=.073*(1-t)**.7*(1+.1*spiral)
+    p.set(radius*sin(a)-.025*t*t,.369+.255*t,(.135+.071*t)+radius*cos(a))
+    c.multiplyScalar(.92+.25*spiral)
+  })
+}
+
 function wizardHat(head: Part) {
   const ruby = 0xc9191f
   const brim = (p:T.Vector3, _c:T.Color, a:number) => {
@@ -276,6 +339,10 @@ export function makeHead(chest: Part, id: HeroId) {
   face(head,id)
   const pair = eyes(head,id)
   locks(head,id)
+  if (id === 'jared') {
+    head.scale.set(.94,1.035,1)
+    narwhalHat(head)
+  }
   if (id === 'sheldon') baseballCap(head)
   if (id === 'wizard') {
     beard(head)

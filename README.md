@@ -4,7 +4,7 @@
 
 [![Nick and Mystery in the woods](public/preview.jpg)](https://sheldonite.github.io/Wilderness-Gnomes-3D/)
 
-Choose one of four wanderers and see how long you and your companion can survive. Use the share button on the title screen to invite a friend. Everyone plays their own single-player run. Progress stays in the current browser profile, separate from the original game.
+Choose one of five wanderers and see how long you and your companion can survive. Use the share button on the title screen to invite a friend. Everyone plays their own single-player run. Progress stays in the current browser profile, separate from the original game.
 
 Pick a wanderer and enter the woods. Your starting arm attacks automatically. Collect blue crystals to gain levels, dodge red attack markers and pick up treasure before it gets left behind. The Squirrel Chief arrives after one minute. Survive each fight to start the next countdown.
 
@@ -40,12 +40,14 @@ Portrait and landscape both work. Landscape gives you a wider view of approachin
 | Q and E or mouse drag | Rotate camera |
 | Scroll wheel | Zoom |
 | F | Trade near a stall or start a run at the arch |
-| 1–4 on the title screen | Choose Nick, Hailey, Sheldon or Ron |
+| 1–5 or left and right arrows on the title screen | Choose Nick, Hailey, Sheldon, Ron or Jared |
 | 1–3 during upgrades | Choose a card |
 | R during upgrades | Reroll when available |
 | Esc | Pause, resume or close a shop |
 
-Your companion gains a rank with each level up to rank 10. Nick travels with Mystery, Hailey with Midnight, Sheldon with Frankie and Ron with Tobias. Sheldon starts with one Frankie, gains a second at level 2 and reaches the maximum of three at level 4. All three keep gaining ranks together.
+Your companion gains a rank with each level up to rank 10. Nick travels with Mystery, Hailey with Midnight, Sheldon with Frankie, Ron with Tobias and Jared with Leo.
+
+Leo lunges at enemies and fetches nearby loot for Jared between attacks. Sheldon starts with one Frankie, gains a second at level 2 and reaches the maximum of three at level 4. All three keep gaining ranks together.
 
 At zero health, you immediately regain control in Newnan Market Square at full health. Collected gold and rare rocks go into your permanent balance. Temporary skills, foes and attacks clear. Walk up to Ellis for new starting arms, June for permanent upgrades, Moss for cosmetics or Wren for charms. Head through the central arch with F or click **Enter the woods**.
 
@@ -57,7 +59,7 @@ Use Node.js 22.12 or newer. Run `npm ci`, then `npm run dev` for local developme
 
 Run `npm test` with Chrome installed for the gameplay, persistence, market, offline and iPhone touch checks. The tests create their own temporary browser profile. Run `node tests/balance.mjs 3` to compare three seeded runs per wanderer with different movement strategies and gear.
 
-Run `node tests/first-boss.mjs` for 100 automated fresh starts with the Spell Charm, five movement strategies and no purchases. It records surviving the Squirrel Chief’s arrival and defeating it separately in `artifacts/first-boss.csv`. Each simulation stops at death, victory or 180 active seconds. Use `node tests/first-boss.mjs second-batch 25` for a separate set of seeds. The bots read game state directly, so use the keyboard and touch tests to check controls.
+Run `node tests/first-boss.mjs` for 25 automated fresh starts per wanderer with the Spell Charm, five movement strategies and no purchases. It records surviving the Squirrel Chief’s arrival and defeating it separately in `artifacts/first-boss.csv`. Each simulation stops at death, victory or 180 active seconds. Use `node tests/first-boss.mjs second-batch 25` for a separate set of seeds. The bots read game state directly, so use the keyboard and touch tests to check controls.
 
 The terrain maps, market textures, music, portraits, and selected mesh data are included. [Credits](CREDITS.md) lists their sources.
 

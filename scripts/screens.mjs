@@ -9,7 +9,8 @@ try{
     await p.screenshot({path:'artifacts/'+id+'.jpg',quality:94})
   }
   await snap('title')
-  for(let i=2;i<=4;i++){
+  const count=await p.locator('.portraits button').count()
+  for(let i=2;i<=count;i++){
     await p.keyboard.press(String(i));await snap('title'+i)
   }
   await p.keyboard.press('1')

@@ -31,14 +31,16 @@ h1 strong{font-size:5.29em;letter-spacing:-.031em;font-weight:900;line-height:1.
 .divider i:after{content:"";background:var(--gold);width:.31em;height:.31em;position:absolute;right:0;top:50%;transform:translateY(-50%) rotate(45deg)}
 .divider i:last-child{transform:rotate(180deg)}
 .eyebrow{text-transform:uppercase;letter-spacing:.21em;font-weight:700;font-size:.91em;color:#ffdfa1}
-.portraits{display:flex;gap:.68em;margin:1.28em 0 .93em}
-.portraits button{display:flex;flex-direction:column;gap:.53em;font-size:1.06em;color:#ede6cf}
+.portraits{display:flex;max-width:100%;gap:.68em;margin:1.28em 0 .93em}
+.portraits button{display:flex;flex-direction:column;min-width:0;gap:.53em;font-size:1.06em;color:#ede6cf}
 .face{position:relative;display:inline-block;width:4.85em;height:4.85em;background:radial-gradient(ellipse at 50% 84%,var(--tone),#171e1a 84%);border:1px solid #d8bc827d;border-radius:.54em;overflow:hidden;box-shadow:inset 0 0 0 3px #061a1596,0 3px 11px #0005}
 .face img{position:absolute;width:112%;left:-6%;top:0;filter:drop-shadow(0 0 3px #140b0566);image-rendering:pixelated}
 .face.wizard img{width:128%;left:-10%;top:-10%}
 .face.sheldon img{width:143%;left:-29%;top:-13%}
 .face.hailey img{width:97%;left:1%;top:-4%}
 .face.ron img{width:148%;left:-31%;top:-18%}
+.face.jared img{width:158%;left:-28%;top:0}
+.portraits .face{max-width:100%;height:auto;aspect-ratio:1}
 .portraits button:hover .face{border-color:#f6d187}
 .portraits button.selected{color:#ffda8b;font-weight:700}
 .selected .face{border-color:#ffe799;box-shadow:inset 0 0 0 2px #764419,0 0 0 2px #dfab50,0 0 1.2em #ffc44f70}
@@ -139,7 +141,7 @@ kbd{font:700 .89rem var(--body);background:#faf2db18;border:1px solid #ead8aa75;
  .camp h1 span{font-size:2.64em}.camp h1 strong{font-size:4.44em}
  .camp .loadout{font-size:1.17em;margin:.41em 0 1em}
  .camp .perk,.camp .eyebrow{font-size:1.23em}
- .camp .face{width:5.43em;height:5.43em}
+ .camp .face{width:5.43em}
  #prompt{bottom:13vh}.town-actions{right:50%;transform:translateX(50%);white-space:nowrap}
 }
 @media(max-width:680px){

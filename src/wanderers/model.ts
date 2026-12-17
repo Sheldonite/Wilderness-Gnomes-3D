@@ -1,6 +1,6 @@
 import * as T from 'three'
 
-export type HeroId = 'wizard' | 'hailey' | 'sheldon' | 'ron'
+export type HeroId = 'wizard' | 'hailey' | 'sheldon' | 'ron' | 'jared'
 export type Point = [x: number, y: number, z: number]
 export type Ring = [height: number, width: number, depth: number, z?: number, x?: number, shade?: number]
 export type Sculpt = (p: T.Vector3, color: T.Color, angle: number, row: number) => void
@@ -10,8 +10,8 @@ export const gold = 0xeeb454
 export const bronze = 0x8e4e27
 export const ivory = 0xffeed1
 export const festival = [0xdc293c, 0xfda832, 0x1dabc0, 0x4d63be, 0xf05095, 0x279c79]
-export const skin = { wizard: 0xe6a56d, sheldon: 0xe6a271, ron: 0xf5b17f, hailey: 0xffbf91 }
-export const hair = { wizard: 0x95401a, sheldon: 0x56301f, ron: 0x261c1a, hailey: 0x6c341b }
+export const skin = { wizard: 0xe6a56d, sheldon: 0xe6a271, ron: 0xf5b17f, hailey: 0xffbf91, jared: 0xf1af8a }
+export const hair = { wizard: 0x95401a, sheldon: 0x56301f, ron: 0x261c1a, hailey: 0x6c341b, jared: 0xb4864b }
 
 // A fine, interlaced cloth grain, mipmapped away at gameplay distance.
 function weave() {

@@ -30,7 +30,7 @@ try {
   })
   await page.goto(server.resolvedUrls.local[0])
   await page.waitForSelector('#loading',{state:'detached'})
-  await page.evaluate(async ()=>{
+  const heroCount=await page.evaluate(async ()=>{
     Math.random=window.cosmeticRandom
     const {game:g,ui}=window.wg
     const {newProfile,profile,heroes,ids}=await import('/src/data.ts')
@@ -159,6 +159,7 @@ try {
       g.show('pause')
       return row
     })
+    return ids.length
   })
   const rows=[]
   for(const [i,style] of strategies.entries()){
@@ -169,7 +170,7 @@ try {
     console.log(style,rows.length,'runs complete')
   }
   assert.deepEqual(errors,[])
-  assert.equal(rows.length,100)
+  assert.equal(rows.length,strategies.length*5*heroCount)
   const summary=group=>({
     runs:group.length,reached:group.filter(r=>r.reached).length,beat:group.filter(r=>r.beat).length,
     timeouts:group.filter(r=>r.result==='timeout').length,

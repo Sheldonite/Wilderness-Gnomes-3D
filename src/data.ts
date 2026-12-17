@@ -7,7 +7,8 @@ export const heroes:Record<HeroId,{name:string;pet:CreatureId;buddy:string;trait
   wizard:{name:'Nick',pet:'mystery',buddy:'Mystery',trait:'+15% spell and ability power',accent:'#b3462c'},
   hailey:{name:'Hailey',pet:'midnight',buddy:'Midnight',trait:'+10% speed and +35% crystal reach',accent:'#75559f'},
   sheldon:{name:'Sheldon',pet:'frankie',buddy:'Frankie',trait:'+25 health and one extra reroll',accent:'#3f7c78'},
-  ron:{name:'Ron',pet:'tobias',buddy:'Tobias',trait:'Three exclusive bard abilities',accent:'#ab722c'}
+  ron:{name:'Ron',pet:'tobias',buddy:'Tobias',trait:'Three exclusive bard abilities',accent:'#ab722c'},
+  jared:{name:'Jared',pet:'leo',buddy:'Leo',trait:'Leo fetches nearby loot',accent:'#a64367'}
 }
 export const ids=Object.keys(heroes) as HeroId[]
 export const asset = (globalThis as typeof globalThis & { wgAsset?: (path:string)=>string }).wgAsset ?? ((path:string)=>path)
